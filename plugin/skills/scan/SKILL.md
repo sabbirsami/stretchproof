@@ -6,7 +6,7 @@ argument-hint: "[url] [--routes /,/about] [--preset quick|standard|deep]"
 
 # stretchproof: responsive audit (read-only)
 
-Run the CLI as `node "${CLAUDE_PLUGIN_ROOT}/scripts/sp.mjs" <command>` (below: `sp`). If that path does not resolve, use `npx -y stretchproof@^0.1 <command>`. Do not edit project files in this skill.
+Run the CLI with `node scripts/sp.mjs <command>` (below: `sp`). The path is relative to this skill's directory: use its absolute path when your shell is in the project root. `sp` finds the project's stretchproof install, a global one, or falls back to `npx stretchproof@^0.1`; if it says Chromium is missing, run `npx playwright install chromium` once, and if anything else fails, run `sp doctor`. Do not edit project files in this skill.
 
 1. Find the URL the same way as the fix skill: the user's argument, `stretchproof.config.json`, `.stretchproof/state.json`, a running dev server on a common port that belongs to this project, or start the dev script in the background (and stop it at the end).
 2. Run `sp scan <url> --format agent --out stretchproof-report` (add `--routes` or `--preset` when the user asked for them).
@@ -16,4 +16,4 @@ Run the CLI as `node "${CLAUDE_PLUGIN_ROOT}/scripts/sp.mjs" <command>` (below: `
    - The top issues in plain language: what breaks, on which pages, at which widths (use the breakpoint names), and the likely file.
    - Which ones look like design decisions rather than bugs.
    - That `stretchproof-report/report.html` is a self-contained report they can send to a client or reviewer, and `report.md` fits a pull request.
-5. Offer `/stretchproof:fix` to fix the safe ones.
+5. Offer to fix the safe ones with the stretchproof fix skill (`/stretchproof:fix` in Claude Code, `stretchproof-fix` in other agents).

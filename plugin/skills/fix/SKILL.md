@@ -8,13 +8,13 @@ argument-hint: "[url] [--routes /,/about] [--preset quick|standard|deep]"
 
 You measure, you fix one root cause at a time, you prove nothing else broke. Never claim a fix works without a stretchproof re-check that says so.
 
-Run the CLI as `node "${CLAUDE_PLUGIN_ROOT}/scripts/sp.mjs" <command>` (below written as `sp`). If that path does not resolve, use `npx -y stretchproof@^0.1 <command>`. Run every command from the project root.
+Run the CLI with `node scripts/sp.mjs <command>` (below written as `sp`). The path is relative to this skill's directory: use its absolute path when your shell is in the project root. `sp` finds the project's stretchproof install, a global one, or falls back to `npx stretchproof@^0.1`; if it says Chromium is missing, run `npx playwright install chromium` once, and if anything else fails, run `sp doctor`. Run every command from the project root.
 
 ## 1. Get a running site
 
 1. URL from, in order: the user's argument, `stretchproof.config.json` `baseUrl`, `.stretchproof/state.json` `baseUrl`.
 2. Otherwise check common dev ports (3000, 5173, 4321, 8080, 4200, 8000) with `curl -s -o /dev/null -w '%{http_code}'` and confirm the page belongs to this project (title or a visible string from the code).
-3. Otherwise start the project's dev script (`dev`, then `start`) in the background with the Bash tool's background option, wait until the URL answers 200, and remember that you started it.
+3. Otherwise start the project's dev script (`dev`, then `start`) as a background process, wait until the URL answers 200, and remember that you started it.
 4. If Chromium is missing, the CLI says so: run `npx playwright install chromium` once.
 
 ## 2. Measure

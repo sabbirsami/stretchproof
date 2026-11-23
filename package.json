@@ -24,12 +24,13 @@
     "visual-qa"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "node scripts/sync-skills.mjs && node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node scripts/build.mjs && node bench/run.mjs",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "skills": "node scripts/sync-skills.mjs"
   },
   "dependencies": {
     "playwright": "^1.65.1"
