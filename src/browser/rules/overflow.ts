@@ -70,8 +70,10 @@ export function overflowRules(ctx: Ctx): RawFinding[] {
     const fullyOut = r.left >= vw || r.right <= 0;
 
     if (ctx.fixedAncestor(el)) {
-      // Fixed layers never scroll the page. Fully off-screen ones are closed drawers.
-      if (!fullyOut && ctx.isVisible(el)) cut.add(el);
+      // Fixed layers never scroll the page. Fully off-screen ones are closed drawers. When the page
+      // already scrolls sideways, mobile browsers stretch fixed layers to the content width: that
+      // is a consequence of the overflow culprit, which is reported instead.
+      if (!fullyOut && !pageScrolls && ctx.isVisible(el)) cut.add(el);
       continue;
     }
     if (pastLeft && !fullyOut && ctx.isVisible(el)) left.add(el);
@@ -93,7 +95,9 @@ export function overflowRules(ctx: Ctx): RawFinding[] {
     }
     const out: Array<{ el: Element; count: number }> = [];
     for (const [parent, kids] of byParent) {
-      if (kids.length >= 2 && !ctx.isRoot(parent)) out.push({ el: parent, count: kids.length });
+      // Only flex/grid parents own their children's widths; block-flow siblings overflow independently.
+      const layout = /flex|grid/.test(ctx.style(parent).display);
+      if (kids.length >= 2 && layout && !ctx.isRoot(parent)) out.push({ el: parent, count: kids.length });
       else for (const k of kids) out.push({ el: k, count: 0 });
     }
     return out;

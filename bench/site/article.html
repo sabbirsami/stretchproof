@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Article</title><link rel="stylesheet" href="base.css">
+<style>
+.prices{border-collapse:collapse}.prices td,.prices th{border:1px solid #d6d3d1;padding:8px 14px;white-space:nowrap}
+pre{background:#1c1917;color:#fafaf9;padding:12px}
+.video{width:560px;height:315px;border:0}
+.fineprint{font-size:10px;color:#57534e}
+.social{display:flex;gap:2px}.social a{display:block;width:18px;height:18px;background:#166534;border-radius:4px}
+</style></head><body>
+<header class="site"><strong>Freshly Journal</strong><nav><a href="shop.html">Shop</a></nav></header>
+<main class="wrap"><article><h1>What our prices look like this week</h1>
+<table class="prices"><tr><th>Product</th><th>Origin</th><th>Grade</th><th>Price per kilogram</th><th>Change since last week</th></tr><tr><td>Carrots</td><td>Netherlands</td><td>Class I</td><td>€1.80</td><td>−4% compared to last week</td></tr></table>
+<pre>curl -X POST https://api.freshly.example/v1/orders --data '{"items":[{"sku":"VEG-CARROT","qty":12}]}'</pre>
+<iframe class="video" title="Harvest video" src="about:blank"></iframe>
+<p class="fineprint">Prices include VAT and may change daily depending on harvest and market conditions in our partner regions.</p>
+<div class="social" aria-label="Share"><a href="#" aria-label="Share on Mastodon"></a><a href="#" aria-label="Share by email"></a><a href="#" aria-label="Copy link"></a></div>
+</article></main></body></html>

@@ -17,12 +17,17 @@ export function textOverlap(ctx: Ctx): RawFinding[] {
   for (const el of ctx.elements) {
     if (!hasOwnText(el) || !ctx.isVisible(el)) continue;
     if (ctx.effectiveOpacity(el) < 0.35 || el.closest('[aria-hidden="true"]')) continue;
+    // Text hidden by an overflow-clipping ancestor cannot collide with anything.
+    const clip = ctx.clipBox(el);
     const rects = ownTextRects(el)
-      .filter((r) => r.right > 0 && r.left < ctx.vw)
       .map((r) => {
         const inset = r.height * CORE;
-        return { left: r.left, right: r.right, top: r.top + inset, bottom: r.bottom - inset, height: r.height - 2 * inset };
-      });
+        const box = { left: r.left, right: r.right, top: r.top + inset, bottom: r.bottom - inset, height: r.height - 2 * inset };
+        if (!clip) return box;
+        const c = { left: Math.max(box.left, clip.left), right: Math.min(box.right, clip.right), top: Math.max(box.top, clip.top), bottom: Math.min(box.bottom, clip.bottom) };
+        return { ...c, height: c.bottom - c.top };
+      })
+      .filter((r) => r.right > Math.max(0, r.left) && r.left < ctx.vw && r.bottom > r.top);
     if (rects.length) items.push({ el, rects });
   }
 

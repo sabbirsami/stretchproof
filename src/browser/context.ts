@@ -117,6 +117,33 @@ export class Ctx {
     return v;
   }
 
+  private clipBoxes = new Map<Element, { left: number; right: number; top: number; bottom: number } | null>();
+
+  /** Visible area left by ancestors that clip overflow (null when nothing clips). */
+  clipBox(el: Element): { left: number; right: number; top: number; bottom: number } | null {
+    if (this.clipBoxes.has(el)) return this.clipBoxes.get(el)!;
+    const parent = el.parentElement;
+    let box: { left: number; right: number; top: number; bottom: number } | null = null;
+    if (!this.isRoot(parent)) {
+      box = this.clipBox(parent!);
+      const s = this.style(parent!);
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') {
+        const r = this.rect(parent!);
+        const own = {
+          left: s.overflowX !== 'visible' ? r.left : -Infinity,
+          right: s.overflowX !== 'visible' ? r.right : Infinity,
+          top: s.overflowY !== 'visible' ? r.top : -Infinity,
+          bottom: s.overflowY !== 'visible' ? r.bottom : Infinity,
+        };
+        box = box
+          ? { left: Math.max(box.left, own.left), right: Math.min(box.right, own.right), top: Math.max(box.top, own.top), bottom: Math.min(box.bottom, own.bottom) }
+          : own;
+      }
+    }
+    this.clipBoxes.set(el, box);
+    return box;
+  }
+
   /** Product of opacities up the ancestor chain. */
   effectiveOpacity(el: Element): number {
     if (this.opacity.has(el)) return this.opacity.get(el)!;

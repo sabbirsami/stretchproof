@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"><title>Landing</title><link rel="stylesheet" href="base.css">
+<style>
+.nav-links{display:flex;gap:24px;white-space:nowrap;padding:0 16px}
+@media (min-width:640px) and (max-width:767px){.nav-links{gap:64px;font-size:22px}}
+@media (max-width:639px){.nav-links{flex-wrap:wrap;white-space:normal}}
+.cta-row{display:flex;gap:12px;white-space:nowrap}.cta-row .btn{min-width:160px}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px}
+.feature{height:96px;overflow:hidden;background:#fff;border-radius:12px;padding:12px}
+.quote{margin-left:-40px;background:#ecfccb;padding:16px}
+@media (min-width:768px){.quote{margin-left:0}}
+.consent{position:fixed;left:0;right:0;bottom:0;height:60vh;background:#fff;box-shadow:0 -8px 24px rgba(0,0,0,.15);padding:16px;z-index:50}
+@media (min-width:1024px){.consent{height:auto}}
+</style></head><body>
+<header class="site"><strong>Freshly</strong></header>
+<nav class="nav-links"><a href="shop.html">Vegetables</a><a href="shop.html">Fruit</a><a href="shop.html">Dairy</a><a href="article.html">Journal</a><a href="app.html">Account</a><a href="landing.html">About us</a></nav>
+<main class="wrap">
+<section><h1>Fresh produce, delivered every morning</h1><div class="cta-row"><a class="btn" href="shop.html">Order now</a><a class="btn" href="article.html">See prices</a><a class="btn" href="app.html">Wholesale</a></div></section>
+<section class="features"><div class="feature"><h3>Picked at dawn</h3><p>Our growers harvest before sunrise and the produce is on its way to your kitchen within hours, chilled the whole way, so it arrives as fresh as it can possibly be.</p></div><div class="feature"><h3>Local</h3><p>Short trips.</p></div></section>
+<section><blockquote class="quote">“The best carrots we have ever served in our restaurant.”</blockquote></section>
+</main>
+<div class="consent"><p>We use cookies to remember your basket and to understand how the shop is used. You can change this any time.</p><a class="btn" href="#">Accept</a></div>
+</body></html>

@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Account</title><link rel="stylesheet" href="base.css">
+<style>
+html,body{overflow-x:hidden}
+.announcement{width:calc(100% + 80px);background:#fef3c7;padding:8px 16px}
+.shell{display:flex}.sidebar{width:280px;flex:none;background:#e7e5e4;padding:16px}.main{min-width:600px;padding:16px}
+@media (min-width:1024px){.main{min-width:0;flex:1}}
+.stats{position:relative;height:80px}.stat-label{position:absolute;top:10px;font-weight:700;font-size:20px}
+.stat-label.a{left:16px}.stat-label.b{left:120px}
+@media (min-width:768px){.stat-label.b{left:360px}}
+</style></head><body>
+<div class="announcement">Deliveries on public holidays move to the next working day this month.</div>
+<div class="shell"><aside class="sidebar"><a href="app.html">Orders</a></aside><div class="main"><h1>Your orders</h1><p>Recent deliveries and invoices.</p></div></div>
+<div class="stats"><span class="stat-label a">Orders this month</span><span class="stat-label b">Invoices due today</span></div>
+</body></html>

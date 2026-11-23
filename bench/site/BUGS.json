@@ -1,0 +1,24 @@
+{
+  "planted": [
+    { "id": "B1", "page": "/shop.html", "rule": "page-overflow", "match": "product-grid", "note": "fixed 3×280px grid columns" },
+    { "id": "B2", "page": "/shop.html", "rule": "page-overflow", "match": "sku", "note": "unbreakable SKU string" },
+    { "id": "B3", "page": "/shop.html", "rule": "text-overlap", "match": "price-badge", "note": "absolute badge over the product title below 900px" },
+    { "id": "B4", "page": "/shop.html", "rule": "image-distortion", "match": "thumb", "note": "thumbnail with fixed height and full width" },
+    { "id": "B5", "page": "/landing.html", "rule": "page-overflow", "match": "cta-row", "note": "nowrap button row with min-widths" },
+    { "id": "B6", "page": "/landing.html", "rule": "page-overflow", "match": "nav-links", "note": "nav overflows only between 640 and 767px" },
+    { "id": "B7", "page": "/landing.html", "rule": "text-clipped", "match": "feature", "note": "fixed-height feature card cuts its copy" },
+    { "id": "B8", "page": "/landing.html", "rule": "offscreen-left", "match": "quote", "note": "negative margin pull quote below 768px" },
+    { "id": "B9", "page": "/landing.html", "rule": "fixed-coverage", "match": "consent", "note": "consent sheet covering 60% of a phone" },
+    { "id": "B10", "page": "/landing.html", "rule": "viewport-meta", "match": "meta", "note": "maximum-scale=1 blocks zoom" },
+    { "id": "B11", "page": "/article.html", "rule": "page-overflow", "match": "prices", "note": "wide table without a scroll wrapper" },
+    { "id": "B12", "page": "/article.html", "rule": "page-overflow", "match": "pre", "note": "code block without overflow handling" },
+    { "id": "B13", "page": "/article.html", "rule": "page-overflow", "match": "video", "note": "560px iframe" },
+    { "id": "B14", "page": "/article.html", "rule": "small-text", "match": "fineprint", "note": "10px fine print" },
+    { "id": "B15", "page": "/article.html", "rule": "target-size", "match": "social", "note": "crowded 18px share buttons" },
+    { "id": "B16", "page": "/app.html", "rule": "viewport-meta", "match": "head", "note": "missing viewport meta" },
+    { "id": "B17", "page": "/app.html", "rule": "content-cut-off", "match": "announcement", "note": "banner cut off under root overflow-x: hidden" },
+    { "id": "B18", "page": "/app.html", "rule": "content-cut-off", "match": "main", "note": "min-width 600px main column cut off" },
+    { "id": "B19", "page": "/app.html", "rule": "text-overlap", "match": "stat-label", "note": "absolute stat labels collide below 768px" }
+  ],
+  "controls": ["/control-home.html", "/control-article.html", "/control-app.html"]
+}

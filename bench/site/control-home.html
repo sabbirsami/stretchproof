@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Control home</title><link rel="stylesheet" href="base.css">
+<style>
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.drawer{position:fixed;inset:0 0 0 auto;width:300px;background:#fff;transform:translateX(100%)}
+.menu-btn{min-width:44px;min-height:44px}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.card{background:#fff;border-radius:12px;padding:12px;min-width:0}.card img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
+.card h3{overflow-wrap:anywhere}
+.carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}.slide{flex:0 0 min(80%,320px);height:140px;background:#e7e5e4;scroll-snap-align:start}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+.reveal{animation:rise .8s ease both}
+.ghost{position:absolute;top:0;right:0;font-size:160px;font-weight:900;opacity:.05;margin:0;pointer-events:none}
+.hero{position:relative;overflow:hidden}
+.bottom-nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:#fff;border-top:1px solid #e7e5e4}
+.bottom-nav a{display:flex;align-items:center;justify-content:center;min-width:48px;min-height:48px}
+body{padding-bottom:56px}
+</style></head><body>
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site"><strong>Freshly</strong><button class="menu-btn" aria-label="Open menu">☰</button></header>
+<nav class="drawer" aria-label="Menu"><a href="shop.html">Shop</a></nav>
+<main id="main" class="wrap">
+<section class="hero"><p class="ghost" aria-hidden="true">01</p><h1 class="reveal">Fresh produce, delivered every morning</h1><p>Short supply chains from growers in your region.</p>
+<div class="cta-row"><a class="btn" href="shop.html">Order now</a><a class="btn" href="article.html">See prices</a><a class="btn" href="app.html">Wholesale</a></div></section>
+<section class="grid">
+<article class="card"><img alt="" src="photo.png"><h3>Organic carrots, bunch of twelve</h3><p>Sweet and crunchy.</p></article>
+<article class="card"><img alt="" src="photo.png"><h3>Beetroot</h3><p>Earthy.</p></article>
+<article class="card"><img alt="" src="photo.png"><h3>Leeks</h3><p>For soups.</p></article>
+</section>
+<section class="carousel" aria-label="Recipes"><div class="slide">Soup</div><div class="slide">Salad</div><div class="slide">Stew</div><div class="slide">Roast</div></section>
+</main>
+<nav class="bottom-nav" aria-label="Quick links"><a href="shop.html">Shop</a><a href="article.html">Journal</a><a href="app.html">Account</a></nav>
+</body></html>
