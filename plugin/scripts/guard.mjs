@@ -33,8 +33,9 @@ async function main() {
   };
   const scan = async (url, routes) => {
     const cli = resolveCli(projectDir, { ...process.env, STRETCHPROOF_NO_INSTALL: '1' });
+    if (!cli.compatible) return null;
     const args = [...cli.pre, 'scan', url, '--routes', routes.join(','), '--preset', 'quick', '--format', 'json', '--fail-on', 'none', '--no-save', '--project', projectDir];
-    const r = spawnSync(cli.cmd, args, { cwd: projectDir, encoding: 'utf8', timeout: 75_000, maxBuffer: 32 * 1024 * 1024, shell: process.platform === 'win32' });
+    const r = spawnSync(cli.cmd, args, { cwd: projectDir, encoding: 'utf8', timeout: 75_000, maxBuffer: 32 * 1024 * 1024, shell: Boolean(cli.shell) });
     if (r.status !== 0 || !r.stdout) return null;
     try {
       return JSON.parse(r.stdout);
