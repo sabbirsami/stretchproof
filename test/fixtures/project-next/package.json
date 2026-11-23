@@ -1,0 +1,1 @@
+{ "name": "project-next", "dependencies": { "next": "16.0.0", "tailwindcss": "^4" } }

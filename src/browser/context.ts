@@ -1,4 +1,5 @@
 import type { MeasureOptions, RawFinding, RuleId, Severity } from '../shared/types.ts';
+import { devSourceHints } from './locator.ts';
 import { domPath, readableSelector, stableClasses, structuralPath, textSnippet } from './selector.ts';
 
 export const SKIP_TAGS = new Set([
@@ -140,7 +141,7 @@ export class Ctx {
       metric: Math.round(input.metric),
       evidence: input.evidence ?? {},
       hints: input.hints ?? [],
-      source: [],
+      source: devSourceHints(el),
       ...(input.count ? { count: input.count } : {}),
       ...(input.related ? { related: input.related } : {}),
     };

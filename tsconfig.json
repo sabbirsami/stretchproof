@@ -3,8 +3,14 @@
     "target": "es2022",
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "lib": ["es2023", "dom", "dom.iterable"],
-    "types": ["node"],
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
@@ -13,5 +19,14 @@
     "verbatimModuleSyntax": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "test", "scripts", "bench", "vitest.config.ts"]
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "bench",
+    "vitest.config.ts"
+  ],
+  "exclude": [
+    "test/fixtures"
+  ]
 }
