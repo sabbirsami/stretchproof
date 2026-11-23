@@ -25,6 +25,10 @@ export async function load(browser: Browser, url: string, width: number): Promis
   const page = await context.newPage();
   await page.goto(url);
   await prepare(page);
+  if (touch) {
+    await page.evaluate(() => (window as unknown as { __stretchproof: { ensureDeviceViewport(): unknown } }).__stretchproof.ensureDeviceViewport());
+    await settle(page, 0);
+  }
   return {
     page,
     context,

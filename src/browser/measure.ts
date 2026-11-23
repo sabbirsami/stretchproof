@@ -1,6 +1,13 @@
 import type { Measurement, MeasureOptions, RawFinding, RuleId } from '../shared/types.ts';
 import { Ctx } from './context.ts';
+import { fixedCoverage } from './rules/fixed-coverage.ts';
+import { imageDistortion } from './rules/image-distortion.ts';
 import { overflowRules } from './rules/overflow.ts';
+import { smallText } from './rules/small-text.ts';
+import { targetSize } from './rules/target-size.ts';
+import { textClipped } from './rules/text-clipped.ts';
+import { textOverlap } from './rules/text-overlap.ts';
+import { viewportMeta } from './rules/viewport-meta.ts';
 
 type RuleFn = (ctx: Ctx) => RawFinding[];
 
@@ -10,7 +17,16 @@ interface RuleEntry {
   touchOnly?: boolean;
 }
 
-export const RULES: RuleEntry[] = [{ ids: ['page-overflow', 'offscreen-left', 'content-cut-off'], fn: overflowRules }];
+export const RULES: RuleEntry[] = [
+  { ids: ['viewport-meta'], fn: viewportMeta, touchOnly: true },
+  { ids: ['page-overflow', 'offscreen-left', 'content-cut-off'], fn: overflowRules },
+  { ids: ['text-overlap'], fn: textOverlap },
+  { ids: ['text-clipped'], fn: textClipped },
+  { ids: ['target-size'], fn: targetSize },
+  { ids: ['image-distortion'], fn: imageDistortion },
+  { ids: ['fixed-coverage'], fn: fixedCoverage, touchOnly: true },
+  { ids: ['small-text'], fn: smallText, touchOnly: true },
+];
 
 export function measure(opts: MeasureOptions): Measurement {
   const ctx = new Ctx(opts);
