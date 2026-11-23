@@ -91,7 +91,7 @@ Presets: `quick` (≈10 widths, used by the guard), `standard` (device widths, a
 
 ### CI
 
-Fail pull requests only on *new* layout breaks. See [docs/ci.md](docs/ci.md) and [examples/github-action.yml](examples/github-action.yml).
+Fail pull requests only on *new* layout breaks. See [docs/CI.md](docs/CI.md) and [examples/github-action.yml](examples/github-action.yml).
 
 ## How it works
 

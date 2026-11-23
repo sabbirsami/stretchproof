@@ -113,6 +113,15 @@ describe('cursor', () => {
     expect(existsSync(join(dir, '.agents'))).toBe(false);
   });
 
+  test('--no-guard on an installed project removes only the guard hooks', () => {
+    const dir = fresh();
+    write(join(dir, '.cursor/hooks.json'), { version: 1, hooks: { stop: [{ command: './audit.sh' }] } });
+    setup({ project: dir, agent: 'cursor', skillsSource: SKILLS });
+    setup({ project: dir, agent: 'cursor', guard: false, skillsSource: SKILLS });
+    expect(json(join(dir, '.cursor/hooks.json'))).toEqual({ version: 1, hooks: { stop: [{ command: './audit.sh' }] } });
+    expect(existsSync(join(dir, '.agents/skills/stretchproof-fix/SKILL.md'))).toBe(true);
+  });
+
   test('--no-guard installs skills only', () => {
     const dir = fresh();
     setup({ project: dir, agent: 'cursor', guard: false, skillsSource: SKILLS });

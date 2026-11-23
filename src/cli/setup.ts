@@ -210,7 +210,8 @@ export function setup(o: SetupOptions): SetupResult {
   const withGuard = o.guard !== false && projectLevel && HOOK_AGENTS.includes(o.agent);
   // Plan every config edit first, so an unparsable file aborts before anything is written.
   const edits: FileEdit[] = [
-    ...(withGuard || (o.remove && projectLevel) ? hookEdits(o.project, o.agent, add) : []),
+    // --no-guard on a project that already has the guard is an explicit opt-out: take our hooks out.
+    ...(projectLevel && HOOK_AGENTS.includes(o.agent) ? hookEdits(o.project, o.agent, add && withGuard) : []),
     ...(projectLevel ? commandEdits(o.project, o.agent, add) : []),
   ];
   const changes: Change[] = [];

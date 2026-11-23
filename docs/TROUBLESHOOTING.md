@@ -1,0 +1,73 @@
+# Troubleshooting
+
+Start with `npx stretchproof doctor [url]`. It checks Node, Chromium, your config, the server, and the state files, and prints a fix for each problem it finds.
+
+## Chromium is not installed
+
+`Chromium is not installed for Playwright. Run: npx playwright install chromium`
+
+Run that command once per machine. On Linux (including CI), use `npx playwright install --with-deps chromium` to add the system libraries Chromium needs. If `doctor` says Chromium failed to launch for another reason, it is almost always missing Linux libraries.
+
+## "no URL"
+
+Pass the URL (`stretchproof scan http://localhost:3000`) or set `baseUrl` in `stretchproof.config.json`. After the first scan, the CLI remembers the URL in `.stretchproof/state.json`.
+
+## Invalid config
+
+`stretchproof.config.json: preset must be one of quick, standard, deep; …`
+
+Every invalid value is listed at once, and the scan exits with code 2. Unknown keys are only a warning (in the terminal and in `doctor`), because they are usually a typo. See [CONFIGURATION.md](CONFIGURATION.md).
+
+## The server is not reachable
+
+`doctor` reports the URL as not reachable, or every route fails with a connection error. Start your dev server first. For a production build, use the same port your config names.
+
+## The guard never says anything
+
+That is the normal state: it only speaks when your edits introduced a new warning or error. If you expected a check, look for one of these:
+
+- **No known dev server.** Set `baseUrl` in `stretchproof.config.json`, or run a scan once so `.stretchproof/state.json` records the URL.
+- **The server is not local.** The guard checks only `localhost`, `*.localhost`, loopback and private-network addresses. To allow another host, set `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment.
+- **No UI file changed.** Only `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.css`, `.scss`, `.sass`, `.less` and `.mdx` edits trigger a check.
+- **The CLI cannot be found without downloading.** The guard never downloads anything. Install stretchproof as a project dependency (`npm install --save-dev stretchproof`) or globally.
+- **The CLI version does not match.** The guard skips a CLI outside `^0.1`. Check with `node .agents/skills/stretchproof-fix/scripts/sp.mjs --which`.
+- **It already blocked twice this session.** After two blocks it lets the turn end and says so once.
+- **The agent has not allowed the hook yet.**
+  - Codex: review and trust the hooks with `/hooks`.
+  - Gemini CLI: trust the folder, then approve the new project hooks.
+  - Cursor: trust the workspace.
+- **It is turned off.** `STRETCHPROOF_GUARD=off` is set in the environment.
+
+## A skill cannot find the CLI
+
+Run the resolver directly. The path depends on where the skill is installed:
+
+```bash
+node .agents/skills/stretchproof-fix/scripts/sp.mjs --which
+```
+
+It prints where the CLI came from: `STRETCHPROOF_BIN`, `project`, `path` or `npx`. It also prints the version and whether that version is compatible. `npx` means no local or global install was found. Before stretchproof is published to npm, that fallback cannot work: see "Installing from a local checkout" in [INSTALLATION.md](INSTALLATION.md).
+
+## The agent does not show the skills
+
+- **Restart or reload the agent.** Use `/skills reload` in Copilot CLI and Gemini CLI, and start a new session in Codex.
+- **Gemini CLI** ignores project skills in an untrusted folder.
+- **Skill names must match their folder.** Check that `.agents/skills/stretchproof-fix/SKILL.md` exists and starts with `name: stretchproof-fix`. `setup` writes it that way, so a hand-copied skill is the usual cause.
+
+## `setup` stopped with "is not valid JSON"
+
+`setup` never rewrites a config file it cannot parse. Fix the JSON in the named file (for example `.cursor/hooks.json`), or run with `--no-guard` to install skills only.
+
+## `setup` skipped a file
+
+`exists and was not installed by stretchproof (use --force)`: a skill or command with a stretchproof name already exists, and stretchproof did not write it. Keep yours, or pass `--force` to replace it.
+
+## Results differ between machines or runs
+
+- **Fonts differ between operating systems.** Generate CI baselines in CI ([CI.md](CI.md)).
+- **Third-party widgets change between runs.** List chat, consent or ad containers under `ignore` in the config.
+- **Guard checks run in local-only mode,** which blocks fonts and images served from other hosts. The guard compares against a baseline taken the same way, so this does not cause false alarms. Its numbers can still differ slightly from a normal scan.
+
+## Windows
+
+The resolver runs the CLI with `node` directly. It falls back to `npx.cmd` through a shell only when npm's `npx-cli.js` cannot be found next to `node.exe`. In that case, arguments containing `"`, `%`, `!`, `^`, `&`, `|`, `<` or `>` are refused; install stretchproof in the project to avoid the fallback.
