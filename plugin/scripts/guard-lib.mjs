@@ -36,6 +36,21 @@ export function knownUrl(projectDir) {
   return state.baseUrl ?? null;
 }
 
+/** Loopback, *.localhost and private-network hosts. The guard scans nothing else unless the environment allows it. */
+export function isLocalUrl(url) {
+  let host;
+  try {
+    host = new URL(url).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return false;
+  }
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0') return true;
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
 // ---------- files and routes ----------
 
 /** UI source files modified after `since` (ms). Uses git when available, else a bounded walk. */
@@ -186,16 +201,17 @@ export const toRef = (i) => ({ fingerprint: i.fingerprint, rule: i.rule, route: 
 
 /**
  * Stop hook. Returns the JSON to print (or null for silence) and the new state.
- * deps: { now, projectDir, state, scan(url, routes) => result|null, reachable(url) => bool, known }
+ * deps: { now, projectDir, state, scan(url, routes) => result|null, reachable(url) => bool, known, allowRemote?, scanHint? }
  */
 export async function onStop(input, deps) {
+  const hint = deps.scanHint ?? '/stretchproof:scan';
   // Without SessionStart state, only look at edits from the last 10 minutes.
   const state = { blocks: 0, startedAt: deps.now - 10 * 60 * 1000, lastCheckAt: null, baseline: {}, routes: [], ...deps.state };
   const since = state.lastCheckAt ?? state.startedAt;
   if (state.blocks >= MAX_BLOCKS) {
     if (state.capNoted) return { output: null, state };
     return {
-      output: { systemMessage: 'stretchproof guard: stopped re-checking after 2 blocks this session. Run /stretchproof:scan to see what remains.' },
+      output: { systemMessage: `stretchproof guard: stopped re-checking after 2 blocks this session. Run ${hint} to see what remains.` },
       state: { ...state, capNoted: true },
     };
   }
@@ -205,8 +221,15 @@ export async function onStop(input, deps) {
   if (!url) {
     if (state.hinted) return { output: null, state };
     return {
-      output: { systemMessage: 'stretchproof guard is idle: run /stretchproof:scan once (or set baseUrl in stretchproof.config.json) so it knows your dev server.' },
+      output: { systemMessage: `stretchproof guard is idle: run ${hint} once (or set baseUrl in stretchproof.config.json) so it knows your dev server.` },
       state: { ...state, hinted: true },
+    };
+  }
+  if (!isLocalUrl(url) && !deps.allowRemote) {
+    if (state.remoteNoted) return { output: null, state };
+    return {
+      output: { systemMessage: `stretchproof guard skipped ${url}: it only checks local dev servers. Set STRETCHPROOF_GUARD_ALLOW_REMOTE=1 in your environment to allow it.` },
+      state: { ...state, remoteNoted: true },
     };
   }
   if (!(await deps.reachable(url))) return { output: null, state };
@@ -223,7 +246,7 @@ export async function onStop(input, deps) {
 export async function onSessionStart(deps) {
   const state = { blocks: 0, startedAt: deps.now, lastCheckAt: null, baseline: {}, routes: [] };
   const url = knownUrl(deps.projectDir);
-  if (!url || !(await deps.reachable(url))) return state;
+  if (!url || (!isLocalUrl(url) && !deps.allowRemote) || !(await deps.reachable(url))) return state;
   const routes = deps.routes ?? ['/'];
   const result = await deps.scan(url, routes);
   if (!result) return state;

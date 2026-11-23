@@ -1,0 +1,113 @@
+import { describe, expect, test } from 'vitest';
+import { mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+// @ts-ignore - plain ESM
+import { formatOutput, guardDataDir, normalizeInput, parseArgs, scanHint } from '../plugin/scripts/guard-agents.mjs';
+// @ts-ignore - plain ESM
+import { isLocalUrl, onStop } from '../plugin/scripts/guard-lib.mjs';
+
+const block = { decision: 'block', reason: 'stretchproof: 1 new issue' };
+
+describe('inputs', () => {
+  test('claude and codex send snake_case', () => {
+    expect(normalizeInput('codex', { session_id: 's', cwd: '/p' }, {}, '/x')).toEqual({ sessionId: 's', projectDir: '/p' });
+  });
+  test('CLAUDE_PROJECT_DIR wins over cwd', () => {
+    expect(normalizeInput('claude', { session_id: 's', cwd: '/sub' }, { CLAUDE_PROJECT_DIR: '/root' }, '/x')).toEqual({ sessionId: 's', projectDir: '/root' });
+  });
+  test('copilot agentStop sends camelCase', () => {
+    expect(normalizeInput('copilot', { sessionId: 'c', cwd: '/p' }, {}, '/x')).toEqual({ sessionId: 'c', projectDir: '/p' });
+  });
+  test('cursor sends conversation id and workspace roots', () => {
+    expect(normalizeInput('cursor', { conversation_id: 'k', workspace_roots: ['/w'] }, {}, '/x')).toEqual({ sessionId: 'k', projectDir: '/w' });
+  });
+  test('gemini uses its env vars', () => {
+    expect(normalizeInput('gemini', {}, { GEMINI_PROJECT_DIR: '/g', GEMINI_SESSION_ID: 'g1' }, '/x')).toEqual({ sessionId: 'g1', projectDir: '/g' });
+  });
+  test('falls back to the process cwd and a default session', () => {
+    expect(normalizeInput('claude', {}, {}, '/x')).toEqual({ sessionId: 'default', projectDir: '/x' });
+  });
+});
+
+describe('outputs', () => {
+  test.each(['claude', 'codex', 'copilot', 'gemini'])('%s blocks with decision/reason', (agent) => {
+    expect(JSON.parse(formatOutput(agent, block) ?? 'null')).toEqual(block);
+  });
+  test('cursor continues with followup_message', () => {
+    expect(JSON.parse(formatOutput('cursor', block) ?? 'null')).toEqual({ followup_message: block.reason });
+  });
+  test('notes go only to agents with a message field', () => {
+    const note = { systemMessage: 'idle' };
+    expect(JSON.parse(formatOutput('claude', note) ?? 'null')).toEqual(note);
+    expect(JSON.parse(formatOutput('codex', note) ?? 'null')).toEqual(note);
+    expect(JSON.parse(formatOutput('gemini', note) ?? 'null')).toEqual(note);
+    expect(formatOutput('cursor', note)).toBeNull();
+    expect(formatOutput('copilot', note)).toBeNull();
+    expect(formatOutput('claude', null)).toBeNull();
+  });
+  test('scan hints name the right command per agent', () => {
+    expect(scanHint('claude')).toBe('/stretchproof:scan');
+    expect(scanHint('cursor')).toBe('the stretchproof-scan skill');
+  });
+});
+
+test('args', () => {
+  expect(parseArgs(['session-start', '--agent', 'cursor', '--detach'])).toMatchObject({ mode: 'session-start', agent: 'cursor', detach: true });
+  expect(parseArgs(['stop'])).toMatchObject({ mode: 'stop', agent: 'claude', detach: false });
+  expect(parseArgs(['baseline', '--agent', 'gemini', '--session', 's', '--project', '/p'])).toMatchObject({ session: 's', project: '/p' });
+  expect(() => parseArgs(['stop', '--agent', 'nope'])).toThrow(/--agent/);
+  expect(() => parseArgs(['explode'])).toThrow(/mode/);
+});
+
+test.skipIf(process.platform === 'win32')('fallback data dir is private to the user', () => {
+  const dir = guardDataDir({}, `t${Date.now()}`);
+  expect(statSync(join(dir, '..')).mode & 0o077).toBe(0);
+  expect(guardDataDir({ CLAUDE_PLUGIN_DATA: mkdtempSync(join(tmpdir(), 'pd-')) }, 'claude')).toMatch(/pd-/);
+});
+
+test.each([
+  ['http://localhost:3000', true],
+  ['http://127.0.0.1:5173', true],
+  ['http://[::1]:8080', true],
+  ['http://app.localhost', true],
+  ['http://192.168.1.20:3000', true],
+  ['http://10.0.0.5', true],
+  ['http://172.20.0.2', true],
+  ['http://0.0.0.0:3000', true],
+  ['https://example.com', false],
+  ['http://172.32.0.1', false],
+  ['http://localhost.evil.com', false],
+  ['not a url', false],
+])('isLocalUrl(%s) = %s', (u, ok) => expect(isLocalUrl(u)).toBe(ok));
+
+describe('remote servers', () => {
+  const dir = () => {
+    const d = mkdtempSync(join(tmpdir(), 'sp-remote-'));
+    writeFileSync(join(d, 'stretchproof.config.json'), JSON.stringify({ baseUrl: 'https://example.com' }));
+    return d;
+  };
+  const deps = (projectDir: string, over = {}) => ({
+    now: 2_000_000,
+    projectDir,
+    state: { startedAt: 1_000_000, blocks: 0, baseline: {}, routes: [] },
+    changed: ['app/page.tsx'],
+    reachable: async () => true,
+    scan: async () => {
+      throw new Error('must not scan a remote URL');
+    },
+    ...over,
+  });
+  test('are skipped with a one-time note', async () => {
+    const d = dir();
+    const first = await onStop({}, deps(d));
+    expect(first.output?.systemMessage).toMatch(/only checks local dev servers.*STRETCHPROOF_GUARD_ALLOW_REMOTE=1/);
+    const second = await onStop({}, deps(d, { state: first.state }));
+    expect(second.output).toBeNull();
+  });
+  test('are scanned when allowed by env', async () => {
+    const r = await onStop({}, deps(dir(), { allowRemote: true, scan: async () => ({ routes: [{ route: '/' }], issues: [] }) }));
+    expect(r.output).toBeNull();
+    expect(r.state.lastCheckAt).toBe(2_000_000);
+  });
+});

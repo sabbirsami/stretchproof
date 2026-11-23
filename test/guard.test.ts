@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -158,8 +158,17 @@ describe('hook process', () => {
   });
 });
 
+// Each agent's documented stdin shape, and where it expects the continuation text.
+const AGENT_CASES = [
+  { agent: 'claude', input: (dir: string, s: string) => ({ session_id: s, cwd: dir }), env: (dir: string) => ({ CLAUDE_PROJECT_DIR: dir }), reason: (o: any) => o.decision === 'block' && o.reason },
+  { agent: 'codex', input: (dir: string, s: string) => ({ session_id: s, cwd: dir, hook_event_name: 'Stop' }), env: () => ({}), reason: (o: any) => o.decision === 'block' && o.reason },
+  { agent: 'cursor', input: (dir: string, s: string) => ({ conversation_id: s, workspace_roots: [dir], status: 'completed', loop_count: 0 }), env: () => ({}), reason: (o: any) => o.followup_message },
+  { agent: 'copilot', input: (dir: string, s: string) => ({ sessionId: s, cwd: dir, stopReason: 'end_turn' }), env: () => ({}), reason: (o: any) => o.decision === 'block' && o.reason },
+  { agent: 'gemini', input: () => ({ prompt: 'x', prompt_response: 'y', stop_hook_active: false }), env: (dir: string, s: string) => ({ GEMINI_PROJECT_DIR: dir, GEMINI_SESSION_ID: s }), reason: (o: any) => o.decision === 'block' && o.reason },
+] as const;
+
 describe('end to end', () => {
-  test('blocks on a planted overflow in an edited page, then passes once fixed', async () => {
+  test.each(AGENT_CASES)('$agent: blocks on a planted overflow in an edited page, then passes once fixed', async (c) => {
     // @ts-ignore - plain ESM build script
     const { buildCli } = await import('../scripts/build.mjs');
     await buildCli();
@@ -170,15 +179,17 @@ describe('end to end', () => {
     writeFileSync(join(dir, 'index.html'), page('100%'));
     const server = await serveDir(dir);
     writeFileSync(join(dir, 'stretchproof.config.json'), JSON.stringify({ baseUrl: server.url }));
-    const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_PLUGIN_DATA: join(dir, '.data'), STRETCHPROOF_BIN: join(process.cwd(), 'dist/cli.js') };
+    const session = `e2e-${c.agent}`;
+    const base = { ...process.env, CLAUDE_PROJECT_DIR: '', GEMINI_PROJECT_DIR: '', CLAUDE_PLUGIN_DATA: join(dir, '.data'), STRETCHPROOF_BIN: join(process.cwd(), 'dist/cli.js') };
+    const env = { ...base, ...c.env(dir, session) };
     // Async spawn: the fixture server lives in this process, so a blocking spawn would starve it.
     const hook = (mode: string) =>
       new Promise<{ status: number | null; stdout: string }>((resolve) => {
-        const child = spawn(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), mode], { env });
+        const child = spawn(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), mode, '--agent', c.agent], { env, cwd: tmpdir() });
         let stdout = '';
         child.stdout.on('data', (d) => (stdout += d));
         child.on('close', (status) => resolve({ status, stdout }));
-        child.stdin.end(JSON.stringify({ session_id: 'e2e', cwd: dir }));
+        child.stdin.end(JSON.stringify(c.input(dir, session)));
       });
     try {
       expect((await hook('session-start')).status).toBe(0);
@@ -186,10 +197,9 @@ describe('end to end', () => {
       writeFileSync(join(dir, 'index.html'), page('560px'));
       const blocked = await hook('stop');
       expect(blocked.status).toBe(0);
-      const out = JSON.parse(blocked.stdout);
-      expect(out.decision).toBe('block');
-      expect(out.reason).toContain('page-overflow on /');
-      expect(out.reason).toContain('index.html');
+      const reason = c.reason(JSON.parse(blocked.stdout));
+      expect(reason).toContain('page-overflow on /');
+      expect(reason).toContain('index.html');
       await new Promise((r) => setTimeout(r, 20));
       writeFileSync(join(dir, 'index.html'), page('100%'));
       const passed = await hook('stop');
@@ -199,4 +209,35 @@ describe('end to end', () => {
       await server.close();
     }
   }, 180_000);
+
+  test('--detach returns at once and the detached baseline lands in the session state', async () => {
+    const { serveDir } = await import('./helpers/server.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'sp-detach-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><p>ok</p>');
+    const server = await serveDir(dir);
+    writeFileSync(join(dir, 'stretchproof.config.json'), JSON.stringify({ baseUrl: server.url }));
+    const data = join(dir, '.data');
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: '', CLAUDE_PLUGIN_DATA: data, STRETCHPROOF_BIN: join(process.cwd(), 'dist/cli.js') };
+    try {
+      const started = Date.now();
+      await new Promise<void>((resolve) => {
+        const child = spawn(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), 'session-start', '--agent', 'cursor', '--detach'], { env });
+        child.on('close', () => resolve());
+        child.stdin.end(JSON.stringify({ conversation_id: 'd1', workspace_roots: [dir] }));
+      });
+      expect(Date.now() - started).toBeLessThan(2000);
+      const file = join(data, 'sessions', 'd1.json');
+      const deadline = Date.now() + 60_000;
+      let state: any = {};
+      while (Date.now() < deadline) {
+        state = JSON.parse(readFileSync(file, 'utf8'));
+        if (state.routes?.length) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      expect(state.routes).toEqual(['/']);
+      expect(state.baseline).toEqual({ '/': [] });
+    } finally {
+      await server.close();
+    }
+  }, 90_000);
 });
