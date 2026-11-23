@@ -56,3 +56,22 @@ export async function settle(page: Page, delayMs = 60): Promise<void> {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   }, delayMs);
 }
+
+/**
+ * Mobile emulation keeps page zoom across viewport resizes (scale = new width / load width).
+ * Reset it so every width is measured, hit-tested, and screenshotted at scale 1.
+ */
+export async function resetPageScale(page: Page): Promise<void> {
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+    await cdp.detach();
+  } catch {
+    // non-Chromium or detached page: nothing to reset
+  }
+}
+
+export async function resize(page: Page, width: number, height: number, touch: boolean): Promise<void> {
+  await page.setViewportSize({ width, height });
+  if (touch) await resetPageScale(page);
+}

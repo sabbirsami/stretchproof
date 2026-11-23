@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;font:16px sans-serif}
+@keyframes spin{to{transform:rotate(360deg)}} @keyframes fade{from{opacity:0}to{opacity:1}}
+.spinner{width:20px;height:20px;border:2px solid #000;animation:spin 1s linear infinite}
+.reveal{opacity:0;animation:fade 2s ease forwards}
+.fine{font-size:11px}</style></head>
+<body><div class="spinner"></div><div class="reveal"><p class="fine" id="fine">Fine print revealed by a slow fade-in animation on page load for the visitor.</p></div></body></html>

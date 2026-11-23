@@ -1,7 +1,7 @@
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import type { Measurement, MeasureOptions, RawFinding } from '../../src/shared/types.ts';
 import { heightFor } from '../../src/sweep/widths.ts';
-import { prepare, settle } from '../../src/sweep/settle.ts';
+import { prepare, resize, settle } from '../../src/sweep/settle.ts';
 
 export const launch = (): Promise<Browser> => chromium.launch();
 
@@ -33,7 +33,7 @@ export async function load(browser: Browser, url: string, width: number): Promis
     page,
     context,
     async measureAt(w: number, opts: Partial<MeasureOptions> = {}) {
-      await page.setViewportSize({ width: w, height: heightFor(w) });
+      await resize(page, w, heightFor(w), touch);
       await settle(page, 0);
       return page.evaluate(
         (o) => (window as unknown as { __stretchproof: { measure(o: MeasureOptions): Measurement } }).__stretchproof.measure(o),
