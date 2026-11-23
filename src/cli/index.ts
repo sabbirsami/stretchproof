@@ -49,7 +49,7 @@ Usage
   stretchproof diff <before.json> <after.json>
   stretchproof baseline [result.json]      accept current issues as the CI baseline (${BASELINE_FILE})
   stretchproof accept <id...> --reason ""   record issues left for a human (${ACCEPTED_FILE})
-  stretchproof checkpoint save <id> <files...> | restore <id> | list | clear
+  stretchproof checkpoint save <id> <files...> | restore <id> | list | clear   [--project <dir>]
 
 Scan options
   --routes /,/about       routes to scan (default: config, else discovered, max 10)
@@ -384,11 +384,12 @@ function cmdAccept(args: string[], io: Io): number {
 }
 
 function cmdCheckpoint(args: string[], io: Io): number {
-  const [sub, id, ...files] = args;
-  const project = io.cwd;
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { project: { type: 'string' } } });
+  const [sub, id, ...files] = positionals;
+  const project = resolve(io.cwd, values.project ?? '.');
   if (sub === 'save') {
     if (!id || !files.length) throw new UsageError('usage: stretchproof checkpoint save <id> <files...>');
-    const m = saveCheckpoint(project, id, files);
+    const m = saveCheckpoint(project, id, files.map((f) => resolve(io.cwd, f)));
     io.out(`checkpoint ${id}: saved ${m.files.length} file(s)`);
     return 0;
   }
@@ -407,7 +408,7 @@ function cmdCheckpoint(args: string[], io: Io): number {
     io.out(listCheckpoints(project).join('\n'));
     return 0;
   }
-  throw new UsageError('usage: stretchproof checkpoint save|restore|list|clear');
+  throw new UsageError('usage: stretchproof checkpoint save|restore|list|clear [--project <dir>]');
 }
 
 export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
