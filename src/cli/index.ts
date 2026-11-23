@@ -7,7 +7,8 @@ import { accept, type AcceptedRef, baselineFrom, readRefs, readResult, writeRefs
 import { listCheckpoints, restoreCheckpoint, saveCheckpoint } from '../baseline/checkpoint.ts';
 import { diffResults, failing } from '../baseline/diff.ts';
 import { sameIssue, toRef } from '../baseline/match.ts';
-import { ALL_RULES, loadConfig } from '../config/load.ts';
+import { ALL_RULES, loadConfig, loadConfigReport } from '../config/load.ts';
+import { renderDoctor, runDoctor } from './doctor.ts';
 import { enrich } from '../locate/enrich.ts';
 import { renderAgent } from '../report/agent.ts';
 import { rangeText } from '../report/group.ts';
@@ -46,6 +47,7 @@ const HELP = `stretchproof ${VERSION}: sweep a site across viewport widths and r
 Usage
   stretchproof scan [url]                  scan routes at every width (url defaults to config or last run)
   stretchproof routes [url]                list the routes a scan would cover
+  stretchproof doctor [url]                check Node, Chromium, config, server and state (--format json)
   stretchproof diff <before.json> <after.json>
   stretchproof baseline [result.json]      accept current issues as the CI baseline (${BASELINE_FILE})
   stretchproof accept <id...> --reason ""   record issues left for a human (${ACCEPTED_FILE})
@@ -86,6 +88,14 @@ function num(v: string | undefined, name: string): number | undefined {
 }
 
 class UsageError extends Error {}
+
+function projectConfig(project: string) {
+  try {
+    return loadConfig(project);
+  } catch (err) {
+    throw new UsageError((err as Error).message);
+  }
+}
 
 function stateDir(project: string) {
   return join(project, '.stretchproof');
@@ -192,8 +202,10 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
     },
   });
   const project = resolve(io.cwd, values.project ?? '.');
-  const config = loadConfig(project);
+  const config = projectConfig(project);
   const state = readState(project);
+  const unknownKeys = loadConfigReport(project).unknown;
+  if (unknownKeys.length && (values.format ?? 'terminal') === 'terminal') io.err(`stretchproof: ignoring unknown config key(s): ${unknownKeys.join(', ')}`);
   const baseUrl = positionals[0] ?? config.baseUrl ?? state.baseUrl;
   if (!baseUrl) throw new UsageError('no URL: pass one (stretchproof scan http://localhost:3000) or set baseUrl in stretchproof.config.json');
   try {
@@ -318,10 +330,17 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
   }
 }
 
+async function cmdDoctor(args: string[], io: Io): Promise<number> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { project: { type: 'string' }, format: { type: 'string' } } });
+  const checks = await runDoctor({ project: resolve(io.cwd, values.project ?? '.'), url: positionals[0], version: VERSION });
+  io.out(values.format === 'json' ? JSON.stringify(checks, null, 2) : renderDoctor(checks));
+  return checks.some((c) => c.status === 'fail') ? 1 : 0;
+}
+
 async function cmdRoutes(args: string[], io: Io): Promise<number> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { 'max-routes': { type: 'string' }, project: { type: 'string' } } });
   const project = resolve(io.cwd, values.project ?? '.');
-  const config = loadConfig(project);
+  const config = projectConfig(project);
   const baseUrl = positionals[0] ?? config.baseUrl ?? readState(project).baseUrl;
   if (!baseUrl) throw new UsageError('no URL given');
   if (config.routes?.length) {
@@ -419,6 +438,8 @@ export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
         return await cmdScan(rest, io);
       case 'routes':
         return await cmdRoutes(rest, io);
+      case 'doctor':
+        return await cmdDoctor(rest, io);
       case 'diff':
         return cmdDiff(rest, io);
       case 'baseline':
