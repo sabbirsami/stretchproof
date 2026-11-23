@@ -1,7 +1,6 @@
 ---
 name: fix
 description: Find and fix responsive layout bugs across every screen width — horizontal scrolling on phones, content cut off, overlapping text, clipped text, tiny tap targets, stretched images, missing viewport meta — then prove each fix did not break another width. Use when the user asks to make a site responsive or mobile-friendly, fix the mobile layout, fix horizontal scroll or overflow, check a site on phones/tablets, or "make it work on every screen".
-argument-hint: "[url] [--routes /,/about] [--preset quick|standard|deep]"
 ---
 
 # stretchproof: fix responsive layout bugs

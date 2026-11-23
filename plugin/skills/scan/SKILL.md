@@ -1,7 +1,6 @@
 ---
 name: scan
 description: Check a website for responsive layout problems at every screen width and produce a report, without changing any code. Use when the user wants a responsive audit, a mobile/tablet layout check, a QA report for a client, or to know what breaks between breakpoints.
-argument-hint: "[url] [--routes /,/about] [--preset quick|standard|deep]"
 ---
 
 # stretchproof: responsive audit (read-only)

@@ -4,7 +4,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 const SPEC_KEYS = new Set(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools']);
-const PLUGIN_ONLY_KEYS = new Set(['argument-hint']); // Claude Code / VS Code extension, plugin copies only
 
 export function parseFrontmatter(md: string): { data: Record<string, unknown>; body: string } | null {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(md);
@@ -30,7 +29,9 @@ export function parseFrontmatter(md: string): { data: Record<string, unknown>; b
   return { data, body: md.slice(m[0].length) };
 }
 
-export function validateSkill(dir: string, { plugin }: { plugin: boolean }): string[] {
+// Host-specific keys (e.g. Claude's argument-hint) are rejected too: the official skills-ref validator does,
+// and the plugin skills are loaded by Codex and Copilot as well as Claude Code.
+export function validateSkill(dir: string, _opts: { plugin: boolean }): string[] {
   const problems: string[] = [];
   const path = join(dir, 'SKILL.md');
   if (!existsSync(path)) return [`${dir}: no SKILL.md`];
@@ -39,7 +40,7 @@ export function validateSkill(dir: string, { plugin }: { plugin: boolean }): str
   if (!fm) return ['SKILL.md has no YAML frontmatter'];
   const { data, body } = fm;
   for (const k of Object.keys(data)) {
-    if (!SPEC_KEYS.has(k) && !(plugin && PLUGIN_ONLY_KEYS.has(k))) problems.push(`unknown frontmatter key "${k}"`);
+    if (!SPEC_KEYS.has(k)) problems.push(`unknown frontmatter key "${k}"`);
   }
   const name = String(data.name ?? '');
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64) problems.push(`name "${name}" is not 1-64 lowercase letters, digits and single hyphens`);
