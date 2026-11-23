@@ -9,6 +9,8 @@ import { diffResults, failing } from '../baseline/diff.ts';
 import { sameIssue, toRef } from '../baseline/match.ts';
 import { ALL_RULES, loadConfig, loadConfigReport } from '../config/load.ts';
 import { renderDoctor, runDoctor } from './doctor.ts';
+// Plain ESM shared with the plugin guard, so both apply the same rule.
+import { isLocalUrl } from '../../plugin/scripts/local-url.mjs';
 import { enrich } from '../locate/enrich.ts';
 import { renderAgent } from '../report/agent.ts';
 import { rangeText } from '../report/group.ts';
@@ -74,6 +76,7 @@ Scan options
   --project <dir>         project root for config and source hints (default cwd)
   --no-screenshots        skip annotated screenshots
   --no-save               do not write .stretchproof/last or state (used by the guard)
+  --local-only            refuse non-local URLs and block every non-local request, redirects included
 `;
 
 function list(v: string | undefined): string[] | undefined {
@@ -132,9 +135,9 @@ async function launch(io: Io): Promise<Browser> {
   }
 }
 
-async function discoverRoutes(browser: Browser, baseUrl: string, project: string, max: number): Promise<string[]> {
+async function discoverRoutes(browser: Browser, baseUrl: string, project: string, max: number, localOnly = false): Promise<string[]> {
   const fromFiles = fileRoutes(project);
-  const crawled = await crawl(browser, baseUrl, max).catch(() => [] as string[]);
+  const crawled = await crawl(browser, baseUrl, max, undefined, localOnly).catch(() => [] as string[]);
   return mergeRoutes([['/'], fromFiles, crawled], max);
 }
 
@@ -199,6 +202,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       project: { type: 'string' },
       'no-screenshots': { type: 'boolean' },
       'no-save': { type: 'boolean' },
+      'local-only': { type: 'boolean' },
     },
   });
   const project = resolve(io.cwd, values.project ?? '.');
@@ -213,6 +217,8 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
   } catch {
     throw new UsageError(`not a URL: ${baseUrl}`);
   }
+  const localOnly = Boolean(values['local-only']);
+  if (localOnly && !isLocalUrl(baseUrl)) throw new UsageError(`--local-only: ${baseUrl} is not a local address (localhost, *.localhost, loopback or a private network IP)`);
   const format = (values.format ?? 'terminal') as Format;
   if (!FORMATS.includes(format)) throw new UsageError(`--format must be one of ${FORMATS.join(', ')}`);
   const preset = (values.preset ?? config.preset ?? 'standard') as Preset;
@@ -251,7 +257,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       routes = last.routes;
       if (format === 'terminal') io.err(`reusing the last run's ${routes.length} routes (pass --routes or delete .stretchproof/state.json to rediscover)`);
     }
-    if (!routes?.length) routes = await discoverRoutes(browser, baseUrl, project, maxRoutes);
+    if (!routes?.length) routes = await discoverRoutes(browser, baseUrl, project, maxRoutes, localOnly);
     const quiet = format !== 'terminal' || Boolean(only);
     if (!quiet) io.err(`scanning ${routes.length} route${routes.length === 1 ? '' : 's'} of ${baseUrl} (${preset})…`);
     if (!only && !values['no-save']) rmSync(screenshotDir, { recursive: true, force: true });
@@ -267,6 +273,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       settleMs: num(values.settle, 'settle') ?? config.settleMs ?? DEFAULT_SCAN.settleMs,
       concurrency: num(values.concurrency, 'concurrency') ?? config.concurrency ?? DEFAULT_SCAN.concurrency,
       reload: Boolean(values.reload),
+      localOnly,
       ...(rules ? { rules } : {}),
       ignore: [...(config.ignore ?? []), ...(list(values.ignore) ?? [])],
       ...(only ? { widths: only.widths } : {}),

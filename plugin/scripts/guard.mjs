@@ -7,7 +7,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { formatOutput, guardDataDir, normalizeInput, parseArgs, scanHint } from './guard-agents.mjs';
-import { onSessionStart, onStop, pageRoutes, readJson, readKnown, stateFile, writeJson } from './guard-lib.mjs';
+import { onSessionStart, onStop, pageRoutes, probe, readJson, readKnown, stateFile, writeJson } from './guard-lib.mjs';
 import { resolveCli } from './sp.mjs';
 
 async function readStdin() {
@@ -21,20 +21,16 @@ async function readStdin() {
   }
 }
 
-const reachable = async (url) => {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(1500), redirect: 'follow' });
-    return res.status < 500;
-  } catch {
-    return false;
-  }
-};
+const reachable = probe;
+const allowRemote = () => process.env.STRETCHPROOF_GUARD_ALLOW_REMOTE === '1';
 
 function scanner(projectDir) {
   return async (url, routes) => {
     const cli = resolveCli(projectDir, { ...process.env, STRETCHPROOF_NO_INSTALL: '1' });
     if (!cli.compatible) return null;
     const args = [...cli.pre, 'scan', url, '--routes', routes.join(','), '--preset', 'quick', '--format', 'json', '--fail-on', 'none', '--no-save', '--project', projectDir];
+    // Block every non-local request, including redirects, unless the user allowed remote servers.
+    if (!allowRemote()) args.push('--local-only');
     const r = spawnSync(cli.cmd, args, { cwd: projectDir, encoding: 'utf8', timeout: 75_000, maxBuffer: 32 * 1024 * 1024, shell: Boolean(cli.shell) });
     if (r.status !== 0 || !r.stdout) return null;
     try {
@@ -52,7 +48,7 @@ async function baseline(file, projectDir, now) {
     reachable,
     scan: scanner(projectDir),
     routes: pageRoutes(projectDir, 4),
-    allowRemote: process.env.STRETCHPROOF_GUARD_ALLOW_REMOTE === '1',
+    allowRemote: allowRemote(),
   });
   const current = readJson(file, {});
   writeJson(file, { ...current, baseline: fresh.baseline, routes: fresh.routes });
@@ -95,7 +91,7 @@ async function main() {
     reachable,
     scan: scanner(projectDir),
     known: readKnown(projectDir),
-    allowRemote: process.env.STRETCHPROOF_GUARD_ALLOW_REMOTE === '1',
+    allowRemote: allowRemote(),
     scanHint: scanHint(args.agent),
   });
   writeJson(file, state);

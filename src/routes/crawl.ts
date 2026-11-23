@@ -1,3 +1,5 @@
+// Plain ESM shared with the plugin guard, so both apply the same rule.
+import { LOCAL_ONLY_PROXY } from '../../plugin/scripts/local-url.mjs';
 import type { Browser } from 'playwright';
 
 const ASSET = /\.(png|jpe?g|gif|webp|avif|svg|ico|pdf|zip|mp4|webm|mp3|css|js|json|xml|txt|woff2?)$/i;
@@ -17,12 +19,12 @@ export function normalizeLink(href: string, base: URL): string | null {
 }
 
 /** Same-origin breadth-first crawl collecting route paths from rendered links. */
-export async function crawl(browser: Browser, baseUrl: string, max = 10, timeoutMs = 20_000): Promise<string[]> {
+export async function crawl(browser: Browser, baseUrl: string, max = 10, timeoutMs = 20_000, localOnly = false): Promise<string[]> {
   const base = new URL(baseUrl);
   const start = base.pathname.replace(/\/+$/, '') || '/';
   const found: string[] = [start];
   const queue: string[] = [start];
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...(localOnly ? { proxy: LOCAL_ONLY_PROXY } : {}) });
   try {
     while (queue.length && found.length < max) {
       const path = queue.shift()!;

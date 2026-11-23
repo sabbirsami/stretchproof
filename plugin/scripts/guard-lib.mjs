@@ -3,6 +3,9 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
+import { isLocalUrl } from './local-url.mjs';
+
+export { isLocalUrl };
 
 export const MAX_BLOCKS = 2;
 export const UI_EXT = new Set(['.tsx', '.jsx', '.vue', '.svelte', '.astro', '.html', '.css', '.scss', '.sass', '.less', '.mdx']);
@@ -34,21 +37,6 @@ export function knownUrl(projectDir) {
   if (config.baseUrl) return config.baseUrl;
   const state = readJson(join(projectDir, '.stretchproof', 'state.json'), {});
   return state.baseUrl ?? null;
-}
-
-/** Loopback, *.localhost and private-network hosts. The guard scans nothing else unless the environment allows it. */
-export function isLocalUrl(url) {
-  let host;
-  try {
-    host = new URL(url).hostname.replace(/^\[|\]$/g, '');
-  } catch {
-    return false;
-  }
-  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0') return true;
-  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
-  if (!m) return false;
-  const [a, b] = [Number(m[1]), Number(m[2])];
-  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
 }
 
 // ---------- files and routes ----------
@@ -195,6 +183,19 @@ export function blockReason(issues) {
   });
   const more = issues.length > 8 ? `\n…and ${issues.length - 8} more.` : '';
   return `stretchproof: your edits introduced ${issues.length} responsive layout issue${issues.length === 1 ? '' : 's'}:\n${lines.join('\n')}${more}\nFix them at the source (no overflow-x: hidden on html/body). If one is intentional, run \`stretchproof accept <id> --reason "…"\`.`;
+}
+
+/**
+ * Is the dev server up? Redirects are not followed, so a redirect can never make the guard
+ * contact another host; any non-5xx answer (including a 3xx) means the server is running.
+ */
+export async function probe(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(1500), redirect: 'manual' });
+    return res.status < 500;
+  } catch {
+    return false;
+  }
 }
 
 export const toRef = (i) => ({ fingerprint: i.fingerprint, rule: i.rule, route: i.route, text: i.text, ranges: i.ranges, severity: i.severity, selector: i.selector });

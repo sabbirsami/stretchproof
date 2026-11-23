@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { aggregate, sortIssues, summarize, type WidthFindings } from '../aggregate/merge.ts';
 import { flipWidths } from '../shared/media.ts';
+// Plain ESM shared with the plugin guard, so both apply the same rule.
+import { isLocalUrl, LOCAL_ONLY_PROXY } from '../../plugin/scripts/local-url.mjs';
 import type { BreakpointScan, Measurement, MeasureOptions, RuleId } from '../shared/types.ts';
 import type { Issue, RouteResult, ScanResult } from '../types.ts';
 import { prepare, resize, settle } from './settle.ts';
@@ -27,6 +29,8 @@ export interface ScanOptions {
   /** Measure exactly these widths instead of a preset plan. */
   widths?: number[];
   storageState?: string;
+  /** Route every non-local request (any redirect hop, subresources) to a dead proxy. Used by the guard. */
+  localOnly?: boolean;
   screenshots?: { dir: string; max: number };
   /** Called after each route finishes, for progress output. */
   onRoute?: (route: RouteResult, issues: Issue[]) => void;
@@ -44,6 +48,12 @@ export const DEFAULT_SCAN: Omit<ScanOptions, 'baseUrl' | 'routes'> = {
   timeoutMs: 30_000,
 };
 
+function routeError(err: Error, opts: ScanOptions): string {
+  const first = err.message.split('\n')[0];
+  if (opts.localOnly && /ERR_PROXY_CONNECTION_FAILED/.test(first)) return `blocked: the page sent the browser to a non-local address (local-only mode). ${first}`;
+  return first;
+}
+
 type Method = 'breakpoints' | 'measure' | 'ensureDeviceViewport';
 
 /** Call a method of the injected detector (window.__stretchproof) by name. */
@@ -55,9 +65,10 @@ export function callDetector<T>(page: Page, method: Method, arg?: unknown): Prom
 }
 
 /** Media-query flip widths from stylesheet text that the page could not read (cross-origin). */
-async function crossOriginFlips(context: BrowserContext, urls: string[]): Promise<number[]> {
+async function crossOriginFlips(context: BrowserContext, urls: string[], localOnly = false): Promise<number[]> {
   const flips: number[] = [];
   for (const url of urls.slice(0, 20)) {
+    if (localOnly && !isLocalUrl(url)) continue;
     try {
       const res = await context.request.get(url, { timeout: 10_000 });
       if (!res.ok()) continue;
@@ -81,6 +92,7 @@ async function newContext(browser: Browser, opts: ScanOptions, width: number, to
     timezoneId: 'UTC',
     bypassCSP: true,
     ...(opts.storageState ? { storageState: opts.storageState } : {}),
+    ...(opts.localOnly ? { proxy: LOCAL_ONLY_PROXY } : {}),
   });
 }
 
@@ -193,7 +205,7 @@ async function scanRoute(browser: Browser, route: string, opts: ScanOptions, sho
     contexts.push(desktopCtx);
     const desktop = await openPage(desktopCtx, url, opts, false);
     const bp = await callDetector<BreakpointScan>(desktop, 'breakpoints');
-    flips = [...new Set([...bp.flips, ...(await crossOriginFlips(desktopCtx, bp.crossOrigin))])].sort((a, b) => a - b);
+    flips = [...new Set([...bp.flips, ...(await crossOriginFlips(desktopCtx, bp.crossOrigin, opts.localOnly))])].sort((a, b) => a - b);
     widths = opts.widths?.length
       ? [...new Set(opts.widths)].sort((a, b) => a - b)
       : planWidths({ preset: opts.preset, min: opts.minWidth, max: opts.maxWidth, flips: [...flips, opts.touchThreshold] });
@@ -228,7 +240,7 @@ async function scanRoute(browser: Browser, route: string, opts: ScanOptions, sho
     };
   } catch (err) {
     return {
-      result: { route, url, widths, flips, durationMs: Date.now() - started, error: (err as Error).message.split('\n')[0] },
+      result: { route, url, widths, flips, durationMs: Date.now() - started, error: routeError(err as Error, opts) },
       issues: [],
     };
   } finally {
