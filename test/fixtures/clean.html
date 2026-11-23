@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box} body{margin:0;font:16px/1.5 sans-serif;color:#111}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px}
+header nav{display:flex;flex-wrap:wrap;gap:4px}
+header nav a{display:inline-block;padding:12px 10px;min-height:44px}
+.drawer{position:fixed;inset:0 0 0 auto;width:280px;background:#fff;transform:translateX(100%)}
+.hero{padding:32px 16px} .hero h1{font-size:clamp(28px,6vw,56px);line-height:1.1;margin:0 0 12px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;padding:16px}
+.card img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
+.track{display:flex;gap:12px;overflow-x:auto;padding:16px} .slide{flex:0 0 260px;height:100px;background:#eee}
+button{min-width:44px;min-height:44px}
+footer{padding:16px;font-size:14px}
+@media (min-width:768px){.hero{padding:64px 32px}}
+@media (min-width:1024px){header{padding:16px 32px}}
+</style></head>
+<body>
+<a class="sr-only" href="#main">Skip to content</a>
+<header><strong>Acme</strong><nav><a href="/">Home</a><a href="/about">About</a><a href="/contact">Contact</a></nav><button aria-label="Menu">☰</button></header>
+<nav class="drawer" aria-hidden="true"><a href="/">Home</a></nav>
+<main id="main">
+<section class="hero"><h1>Responsive pages that hold up at every width</h1><p>A paragraph with a <a href="/more">small inline link</a> inside a sentence of body text.</p></section>
+<section class="grid">
+<article class="card"><img alt="" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'/>"><h2>One</h2><p>Card text that wraps naturally.</p></article>
+<article class="card"><img alt="" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'/>"><h2>Two</h2><p>Card text that wraps naturally.</p></article>
+<article class="card"><img alt="" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'/>"><h2>Three</h2><p>Card text that wraps naturally.</p></article>
+</section>
+<div class="track"><div class="slide">A</div><div class="slide">B</div><div class="slide">C</div><div class="slide">D</div></div>
+</main>
+<footer><p>© 2026 Acme. All rights reserved. Terms and privacy policy apply to this website.</p></footer>
+</body></html>

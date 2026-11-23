@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// Builds the in-page detector (IIFE) and the Node CLI (ESM) with esbuild.
+import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
+
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const define = { __SP_VERSION__: JSON.stringify(pkg.version) };
+
+export async function buildDetector(outfile = 'dist/detector.js') {
+  await build({
+    entryPoints: ['src/browser/index.ts'],
+    bundle: true,
+    format: 'iife',
+    target: 'chrome120',
+    outfile,
+    define,
+    logLevel: 'warning',
+  });
+}
+
+export async function buildCli() {
+  await build({
+    entryPoints: { cli: 'src/cli/index.ts' },
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node20',
+    outdir: 'dist',
+    external: ['playwright', 'playwright-core'],
+    banner: { js: '#!/usr/bin/env node' },
+    define,
+    logLevel: 'warning',
+  });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  await buildDetector();
+  await buildCli();
+  console.log(`built stretchproof ${pkg.version}`);
+}

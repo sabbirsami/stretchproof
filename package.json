@@ -1,0 +1,43 @@
+{
+  "name": "stretchproof",
+  "version": "0.1.0",
+  "description": "Sweep your site from 320px to 1920px, measure the real DOM, and catch every responsive layout break, with a Claude Code plugin that fixes them.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "stretchproof": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "responsive",
+    "layout",
+    "overflow",
+    "playwright",
+    "accessibility",
+    "wcag",
+    "claude-code",
+    "visual-qa"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "bench": "node scripts/build.mjs && node bench/run.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "playwright": "^1.65.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}

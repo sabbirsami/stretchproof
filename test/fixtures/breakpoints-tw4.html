@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@layer utilities {
+  .sm-flex { @media (width >= 40rem) { display: flex; } }
+  .md-grid { @media (width >= 48rem) { display: grid; } }
+}
+@media (width >= 64rem) { .lg { color: red } }
+@media (min-width: 80rem) { .xl { color: red } }
+@media (width < 96rem) { .lt2xl { color: blue } }
+@media (max-width: 500px) { .m { color: green } }
+@media (min-height: 600px) { .h { color: green } }
+@container (min-width: 300px) { .c { color: green } }
+@media (min-width: 5000px) { .huge { color: green } }
+</style></head><body><p>breakpoints</p></body></html>
