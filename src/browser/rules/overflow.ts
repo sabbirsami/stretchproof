@@ -11,9 +11,19 @@ export function causeHints(el: Element, ctx: Ctx): string[] {
   const ps = parent ? ctx.style(parent) : null;
   const r = ctx.rect(el);
 
-  if (s.whiteSpace === 'nowrap' || s.whiteSpace === 'pre') hints.push(`white-space: ${s.whiteSpace} keeps text on one line`);
-  if (s.overflowWrap === 'normal' && s.wordBreak === 'normal') {
-    const longWord = (el.textContent ?? '').split(/\s+/).find((w) => w.length >= 18);
+  if (el.tagName === 'PRE' || s.whiteSpace === 'pre') hints.push('preformatted text (white-space: pre); give it overflow-x: auto or allow wrapping');
+  else if (s.whiteSpace === 'nowrap') hints.push('white-space: nowrap keeps text on one line');
+  if (el.tagName === 'TABLE') {
+    hints.push('table wider than the viewport; wrap it in a horizontal scroll container');
+    const cell = el.querySelector('td,th');
+    if (cell && ctx.style(cell).whiteSpace === 'nowrap') hints.push('table cells use white-space: nowrap');
+  } else if (s.overflowWrap === 'normal' && s.wordBreak === 'normal' && el.tagName !== 'PRE') {
+    // Split each text node separately: textContent glues adjacent cells and inline elements together.
+    let longWord: string | undefined;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(), i = 0; n && i < 100 && !longWord; n = walker.nextNode(), i++) {
+      longWord = (n.textContent ?? '').split(/\s+/).find((w) => w.length >= 18);
+    }
     if (longWord) hints.push(`long unbreakable word "${longWord.slice(0, 40)}" (allow overflow-wrap: anywhere)`);
   }
   if (ps && /flex/.test(ps.display) && s.minWidth === 'auto') {
@@ -26,8 +36,7 @@ export function causeHints(el: Element, ctx: Ctx): string[] {
   const minW = Number.parseFloat(s.minWidth);
   if (Number.isFinite(minW) && minW > ctx.vw) hints.push(`min-width: ${Math.round(minW)}px is wider than the viewport`);
   if (MEDIA.has(el.tagName) && s.maxWidth === 'none') hints.push(`${el.tagName.toLowerCase()} without max-width: 100%`);
-  if (el.tagName === 'TABLE') hints.push('table wider than the viewport; wrap it in a horizontal scroll container');
-  if (el.tagName === 'PRE' || el.tagName === 'CODE') hints.push('preformatted text; allow wrapping or give it a scroll container');
+  if (el.tagName === 'CODE' && !hints.length) hints.push('inline code without wrapping; allow overflow-wrap: anywhere');
   if (s.transform && s.transform !== 'none') hints.push('element is transformed (translate/scale)');
   if (s.position === 'absolute') hints.push('absolutely positioned; check left/right offsets');
   if (Number.parseFloat(s.marginLeft) < 0 || Number.parseFloat(s.marginRight) < 0) hints.push('negative horizontal margin');
@@ -58,7 +67,8 @@ export function overflowRules(ctx: Ctx): RawFinding[] {
     if (box.width === 0 && box.height === 0) continue;
     let r: { left: number; right: number } = box;
     // Block boxes can stay inside the viewport while their text spills out (long words, URLs).
-    if (box.right <= vw + 1 && hasOwnText(el) && el.scrollWidth > el.clientWidth + 1) {
+    // A scroll container's own text overflow is reachable by scrolling it, so only visible-overflow boxes count.
+    if (box.right <= vw + 1 && hasOwnText(el) && ctx.style(el).overflowX === 'visible' && el.scrollWidth > el.clientWidth + 1) {
       const rects = ownTextRects(el);
       if (rects.length) r = { left: box.left, right: Math.max(box.right, ...rects.map((t) => t.right)) };
       textRight.set(el, r.right);

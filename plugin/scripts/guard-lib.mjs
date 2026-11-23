@@ -151,7 +151,9 @@ export function routesFor(files, knownRoutes, max = 4) {
 const overlaps = (a, b) => a.some(([s1, e1]) => b.some(([s2, e2]) => s1 <= e2 && s2 <= e1));
 export function sameIssue(a, b) {
   if (a.fingerprint === b.fingerprint) return true;
-  return a.rule === b.rule && a.route === b.route && (a.text ?? '').length >= 3 && a.text === b.text && overlaps(a.ranges ?? [], b.ranges ?? []);
+  if (a.rule !== b.rule || a.route !== b.route || !overlaps(a.ranges ?? [], b.ranges ?? [])) return false;
+  if ((a.text ?? '').length >= 3 && a.text === b.text) return true;
+  return Boolean(a.selector && a.selector === b.selector && a.text === b.text);
 }
 
 /**
@@ -180,7 +182,7 @@ export function blockReason(issues) {
   return `stretchproof: your edits introduced ${issues.length} responsive layout issue${issues.length === 1 ? '' : 's'}:\n${lines.join('\n')}${more}\nFix them at the source (no overflow-x: hidden on html/body). If one is intentional, run \`stretchproof accept <id> --reason "…"\`.`;
 }
 
-export const toRef = (i) => ({ fingerprint: i.fingerprint, rule: i.rule, route: i.route, text: i.text, ranges: i.ranges, severity: i.severity });
+export const toRef = (i) => ({ fingerprint: i.fingerprint, rule: i.rule, route: i.route, text: i.text, ranges: i.ranges, severity: i.severity, selector: i.selector });
 
 /**
  * Stop hook. Returns the JSON to print (or null for silence) and the new state.

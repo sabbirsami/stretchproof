@@ -63,7 +63,7 @@ describe('agent format', () => {
   });
 
   test('caps groups and says how many were cut', () => {
-    const many = Array.from({ length: 5 }, (_, n) => issue({ groupKey: `k${n}`, fingerprint: `f${n}` }));
+    const many = Array.from({ length: 5 }, (_, n) => issue({ groupKey: `k${n}`, fingerprint: `f${n}`, selector: `div.item-${n}` }));
     expect(renderAgent(result(many), { limit: 2 })).toContain('… 3 more groups');
   });
 });
@@ -94,5 +94,20 @@ describe('empty results', () => {
     expect(renderAgent(r)).toContain('OK no issues');
     expect(renderMarkdown(r)).toContain('No layout problems found');
     expect(renderHtml(r)).toContain('No layout problems found');
+  });
+});
+
+describe('grouping', () => {
+  test('repeated components with the same rule and selector become one group with a count', () => {
+    const repeated = [0, 1, 2].map((n) => issue({ rule: 'image-distortion', severity: 'warn', selector: 'article.card > img.thumb', groupKey: `img${n}`, fingerprint: `i${n}` }));
+    const out = renderAgent(result(repeated));
+    expect(out.split('\n')).toHaveLength(2);
+    expect(out).toContain(' x3 ');
+  });
+
+  test('accepted issues are labelled, not shown as plain failures', () => {
+    const out = renderAgent(result([issue({ known: 'accepted' })]));
+    expect(out).toContain('E[accepted] page-overflow');
+    expect(out.split('\n')[0]).toContain('(1 accepted/baseline)');
   });
 });

@@ -49,6 +49,8 @@ describe('crawl', () => {
     expect(normalizeLink('mailto:x@y.z', base)).toBeNull();
     expect(normalizeLink('/logo.png', base)).toBeNull();
     expect(normalizeLink('https://other.com/', base)).toBeNull();
+    expect(normalizeLink('/.git/', base)).toBeNull();
+    expect(normalizeLink('/.stretchproof/last', base)).toBeNull();
   });
 
   test('stays same-origin and respects the cap', async () => {

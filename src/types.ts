@@ -31,6 +31,8 @@ export interface Issue {
   breakpoint?: string;
   /** Path of the annotated screenshot, relative to the output directory. */
   screenshot?: string;
+  /** Set when the issue is in the committed baseline or accepted list. */
+  known?: 'baseline' | 'accepted';
 }
 
 export interface RouteResult {

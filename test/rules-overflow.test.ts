@@ -89,3 +89,13 @@ describe('ignored patterns', () => {
     expect(f.filter((x) => ['page-overflow', 'content-cut-off', 'offscreen-left'].includes(x.rule))).toEqual([]);
   });
 });
+
+describe('trial-run regressions', () => {
+  test('a scroll-container pre is never blamed; the table gets a nowrap hint, not a fake long word', async () => {
+    const f = byRule(await findingsAt('overflow-table-pre', 375), 'page-overflow');
+    expect(f.map((x) => x.tag)).toEqual(['table']);
+    expect(f[0].hints).toContain('table cells use white-space: nowrap');
+    expect(f[0].hints.join(' ')).not.toMatch(/long unbreakable word/);
+    expect(f[0].text).toMatch(/^Product Origin Grade/);
+  });
+});

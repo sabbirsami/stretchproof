@@ -21,7 +21,9 @@ export function renderTerminal(r: ScanResult, opts: { min?: Severity; color?: bo
   for (const g of groups) {
     const i = g.issue;
     const where = g.routes.length > 1 ? `${g.routes.length} routes (${g.routes.slice(0, 3).join(', ')}${g.routes.length > 3 ? ', …' : ''})` : i.route;
-    lines.push(`${sev[i.severity]} ${c('1', i.rule)}  ${where}  ${rangeText(i.ranges)}${i.breakpoint ? ` (${i.breakpoint})` : ''}`);
+    const tag = i.known ? c('2', ` [${i.known}]`) : '';
+    const many = g.elements > 1 ? c('2', ` ×${g.elements}`) : '';
+    lines.push(`${sev[i.severity]}${tag} ${c('1', i.rule)}${many}  ${where}  ${rangeText(i.ranges)}${i.breakpoint ? ` (${i.breakpoint})` : ''}`);
     lines.push(`  ${c('2', i.selector)} — ${i.message}`);
     if (i.hints[0]) lines.push(`  ${c('2', 'hint:')} ${i.hints[0]}`);
     const src = sourceText(i);
@@ -30,6 +32,9 @@ export function renderTerminal(r: ScanResult, opts: { min?: Severity; color?: bo
     lines.push('');
   }
   const { error, warn, info } = r.summary;
-  lines.push(`${c('31;1', `${error} error${error === 1 ? '' : 's'}`)}, ${c('33;1', `${warn} warning${warn === 1 ? '' : 's'}`)}, ${info} info`);
+  const known = r.issues.filter((i) => i.known && i.severity !== 'info').length;
+  lines.push(
+    `${c('31;1', `${error} error${error === 1 ? '' : 's'}`)}, ${c('33;1', `${warn} warning${warn === 1 ? '' : 's'}`)}, ${info} info${known ? c('2', ` (${known} accepted or in baseline)`) : ''}`,
+  );
   return lines.join('\n');
 }

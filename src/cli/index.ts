@@ -49,7 +49,7 @@ Usage
   stretchproof diff <before.json> <after.json>
   stretchproof baseline [result.json]      accept current issues as the CI baseline (${BASELINE_FILE})
   stretchproof accept <id...> --reason ""   record issues left for a human (${ACCEPTED_FILE})
-  stretchproof checkpoint save <id> <files...> | restore <id> | list
+  stretchproof checkpoint save <id> <files...> | restore <id> | list | clear
 
 Scan options
   --routes /,/about       routes to scan (default: config, else discovered, max 10)
@@ -91,7 +91,7 @@ function stateDir(project: string) {
   return join(project, '.stretchproof');
 }
 
-function readState(project: string): { baseUrl?: string } {
+function readState(project: string): { baseUrl?: string; routes?: string[] } {
   const p = join(stateDir(project), 'state.json');
   try {
     return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {};
@@ -233,6 +233,12 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
   try {
     let routes = list(values.routes) ?? config.routes;
     if (only) routes = [only.issue.route];
+    // Re-scans of the same site reuse the last route list, so a final sweep covers what the first one did.
+    const last = readState(project) as { baseUrl?: string; routes?: string[] };
+    if (!routes?.length && last.baseUrl === baseUrl && last.routes?.length) {
+      routes = last.routes;
+      if (format === 'terminal') io.err(`reusing the last run's ${routes.length} routes (pass --routes or delete .stretchproof/state.json to rediscover)`);
+    }
     if (!routes?.length) routes = await discoverRoutes(browser, baseUrl, project, maxRoutes);
     const quiet = format !== 'terminal' || Boolean(only);
     if (!quiet) io.err(`scanning ${routes.length} route${routes.length === 1 ? '' : 's'} of ${baseUrl} (${preset})…`);
@@ -262,9 +268,21 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
         io.err(`  ${route.error ? '✖' : '✓'} ${route.route} ${route.error ? route.error : `${route.widths.length} widths, ${n} issue${n === 1 ? '' : 's'}`} (${(route.durationMs / 1000).toFixed(1)}s)`);
       },
     });
-    const result = enrich(raw, project);
+    const enriched = enrich(raw, project);
+    const baselineRefs = readRefs(join(project, BASELINE_FILE));
+    const acceptedRefs = readRefs<AcceptedRef>(join(project, ACCEPTED_FILE));
+    const known = [...baselineRefs, ...acceptedRefs];
+    const result: ScanResult = {
+      ...enriched,
+      issues: enriched.issues.map((i) => {
+        const ref = toRef(i);
+        if (acceptedRefs.some((a) => sameIssue(ref, a))) return { ...i, known: 'accepted' as const };
+        if (baselineRefs.some((b) => sameIssue(ref, b))) return { ...i, known: 'baseline' as const };
+        return i;
+      }),
+    };
     const save = !values['no-save'];
-    if (save) writeState(project, { baseUrl, lastScanAt: result.startedAt });
+    if (save) writeState(project, { baseUrl, routes, lastScanAt: result.startedAt });
 
     if (only) {
       const ref = toRef(only.issue);
@@ -290,7 +308,6 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
     }
     io.out(render(result, format, minSeverity, screenshotDir));
 
-    const known = [...readRefs(join(project, BASELINE_FILE)), ...readRefs<AcceptedRef>(join(project, ACCEPTED_FILE))];
     const fails = failing(result, failOn, known);
     const routeErrors = result.routes.filter((r) => r.error).length;
     if (format === 'terminal' && known.length && fails.length) io.err(`${fails.length} issue(s) not in the baseline or accepted list`);
@@ -332,6 +349,7 @@ function cmdDiff(args: string[], io: Io): number {
     io.out(`fixed ${d.fixed.length} · new ${d.new.length} · unchanged ${d.unchanged.length}`);
     for (const i of d.fixed) io.out(`  FIXED ${i.rule} ${i.route} ${rangeText(i.ranges)} ${i.selector} id=${i.fingerprint}`);
     for (const i of d.new) io.out(`  NEW   ${i.severity} ${i.rule} ${i.route} ${rangeText(i.ranges)} ${i.selector} id=${i.fingerprint}: ${i.message}`);
+    for (const i of d.unchanged) io.out(`  SAME  ${i.severity} ${i.rule} ${i.route} ${rangeText(i.ranges)} ${i.selector} id=${i.fingerprint}`);
   }
   return d.new.length ? 1 : 0;
 }
@@ -380,11 +398,16 @@ function cmdCheckpoint(args: string[], io: Io): number {
     io.out(`checkpoint ${id}: restored ${m.files.map((f) => f.path).join(', ')}`);
     return 0;
   }
+  if (sub === 'clear') {
+    rmSync(join(project, '.stretchproof', 'checkpoints'), { recursive: true, force: true });
+    io.out('checkpoints cleared');
+    return 0;
+  }
   if (sub === 'list') {
     io.out(listCheckpoints(project).join('\n'));
     return 0;
   }
-  throw new UsageError('usage: stretchproof checkpoint save|restore|list');
+  throw new UsageError('usage: stretchproof checkpoint save|restore|list|clear');
 }
 
 export async function run(argv: string[], io: Io = defaultIo): Promise<number> {

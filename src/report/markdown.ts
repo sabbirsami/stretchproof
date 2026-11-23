@@ -32,7 +32,7 @@ export function renderMarkdown(r: ScanResult, opts: { min?: Severity; screenshot
     for (const g of list) {
       const i = g.issue;
       const routes = g.routes.map((x) => `\`${x}\``).join(', ');
-      out.push('', `### \`${i.rule}\` on ${routes} at ${rangeText(i.ranges)}${i.breakpoint ? ` (${i.breakpoint})` : ''}`, '');
+      out.push('', `### \`${i.rule}\` on ${routes} at ${rangeText(i.ranges)}${i.breakpoint ? ` (${i.breakpoint})` : ''}${i.known ? ` — ${i.known}` : ''}`, '');
       out.push(i.message.replace(/</g, '&lt;'));
       out.push('');
       out.push(`- Element: \`${i.selector}\``);

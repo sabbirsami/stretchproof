@@ -74,7 +74,7 @@ function tokensFor(issue: Issue): Token[] {
   for (const c of issue.classes) {
     if (COMMON.has(c)) continue;
     const distinctive = c.length >= 12 || /[[\]:/]/.test(c) || /-\d{2,}/.test(c);
-    tokens.push({ value: c, weight: distinctive ? 3 : 1, kind: 'class' });
+    tokens.push({ value: c, weight: distinctive ? 3 : 2, kind: 'class' });
   }
   const text = issue.text.replace(/\s+/g, ' ').trim();
   if (text.length >= 8) tokens.push({ value: text.slice(0, 32).trim(), weight: 5, kind: 'text' });
@@ -103,7 +103,7 @@ export function searchSource(issue: Issue, files: SourceFile[], limit = 3): Sour
     const hits = res.filter(({ re }) => re.test(f.text));
     if (!hits.length) continue;
     for (const { t } of hits) score += t.weight;
-    if (score < 3) continue;
+    if (score < 2) continue;
     let bestLine = 0;
     let bestCount = -1;
     f.lines.forEach((line, i) => {
@@ -115,7 +115,10 @@ export function searchSource(issue: Issue, files: SourceFile[], limit = 3): Sour
     });
     scored.push({ via: 'search', file: f.path, line: bestLine, score });
   }
-  return scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.file!.localeCompare(b.file!)).slice(0, limit);
+  // A weak match (one plain class) only counts when it is the only file that matches.
+  const strong = scored.filter((h) => (h.score ?? 0) >= 3);
+  const kept = strong.length ? strong : scored.length === 1 ? scored : [];
+  return kept.sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.file!.localeCompare(b.file!)).slice(0, limit);
 }
 
 /** Make framework file paths project-relative when they point inside the project. */

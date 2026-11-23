@@ -95,3 +95,19 @@ describe('checkpoint', () => {
     expect(await run(['checkpoint', 'restore', 'missing'], captureIo(root))).toBe(2);
   });
 });
+
+describe('identity across DOM shifts', () => {
+  test('an unlabelled element whose structural path shifted matches by selector', () => {
+    const d = diffResults(
+      result([issue({ fingerprint: 'old', structural: 'main>article1>div1>a1', selector: 'div.social > a', text: '' })]),
+      result([issue({ fingerprint: 'new', structural: 'main>article1>div2>a1', selector: 'div.social > a', text: '' })]),
+    );
+    expect(d.new).toEqual([]);
+    expect(d.fixed).toEqual([]);
+  });
+
+  test('different selectors with no text stay different issues', () => {
+    const d = diffResults(result([issue({ fingerprint: 'a', selector: 'div.x > a', text: '' })]), result([issue({ fingerprint: 'b', selector: 'div.y > a', text: '' })]));
+    expect(d.new).toHaveLength(1);
+  });
+});

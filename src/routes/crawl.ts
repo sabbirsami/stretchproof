@@ -11,6 +11,7 @@ export function normalizeLink(href: string, base: URL): string | null {
     return null;
   }
   if (url.origin !== base.origin || ASSET.test(url.pathname)) return null;
+  if (url.pathname.split('/').some((seg) => seg.startsWith('.'))) return null; // .git, .env, dotfiles
   const path = url.pathname.replace(/\/+$/, '') || '/';
   return path;
 }

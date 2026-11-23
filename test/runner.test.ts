@@ -22,7 +22,7 @@ test('a bug between two breakpoints is caught exactly within them', async () => 
   const r = await run(['/runner-breakpoint']);
   const issue = r.issues.find((i) => i.rule === 'page-overflow');
   expect(issue?.ranges).toEqual([[640, 767]]);
-  expect(r.routes[0].widths).toEqual(expect.arrayContaining([639, 640, 767, 768]));
+  expect(r.routes[0].widths).toEqual(expect.arrayContaining([639, 640, 767, 768, 1023, 1024]));
 });
 
 test('missing viewport meta: one error over touch widths, other rules measured at real width', async () => {

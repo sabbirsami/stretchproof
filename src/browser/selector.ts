@@ -111,6 +111,19 @@ export function readableSelector(el: Element): string {
   return parts.join(' > ');
 }
 
+/** Visible text (text nodes joined with spaces), else the accessible label, alt, or title. */
 export function textSnippet(el: Element, max = 80): string {
-  return (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const parts: string[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let length = 0;
+  for (let n = walker.nextNode(); n && length < max * 2; n = walker.nextNode()) {
+    const t = (n.textContent ?? '').trim();
+    if (t) {
+      parts.push(t);
+      length += t.length + 1;
+    }
+  }
+  const text = parts.join(' ').replace(/\s+/g, ' ').trim();
+  const label = el.getAttribute('aria-label') ?? el.getAttribute('alt') ?? el.getAttribute('title') ?? '';
+  return (text || label.trim()).slice(0, max);
 }

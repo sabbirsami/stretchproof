@@ -15,7 +15,8 @@ Read the hint first; it names the usual cause.
 | `min-width: Npx is wider than the viewport` | Remove or scope the min-width | `md:min-w-[600px]` instead of `min-w-[600px]` |
 | `img/video/iframe without max-width: 100%` | Constrain media | `max-w-full h-auto` (iframes: `w-full aspect-video`) |
 | `table wider than the viewport` | Scroll container around the table | wrapper `overflow-x-auto` (keeps the table readable) |
-| `preformatted text` | Scroll container or wrap | `overflow-x-auto` on `pre`, or `whitespace-pre-wrap` |
+| `preformatted text (white-space: pre)` | Scroll container or wrap | `overflow-x-auto` on `pre`, or `whitespace-pre-wrap` |
+| `table cells use white-space: nowrap` | Keep the table, add a scroll wrapper (or allow wrapping in long cells) | wrapper `overflow-x-auto`; or `whitespace-normal` on text cells |
 | `width Npx exceeds its parent` | Fluid width capped at the original | `w-full max-w-[Npx]` instead of `w-[Npx]` |
 | `negative horizontal margin` | Scope the bleed to wide screens or contain it | `md:-mx-8`; or add matching padding on the parent |
 | `absolutely positioned; check left/right offsets` | Keep it inside the screen when narrow | clamp offsets (`right-0` instead of `-right-12` below md) |

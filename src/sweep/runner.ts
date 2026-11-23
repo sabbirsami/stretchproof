@@ -196,7 +196,7 @@ async function scanRoute(browser: Browser, route: string, opts: ScanOptions, sho
     flips = [...new Set([...bp.flips, ...(await crossOriginFlips(desktopCtx, bp.crossOrigin))])].sort((a, b) => a - b);
     widths = opts.widths?.length
       ? [...new Set(opts.widths)].sort((a, b) => a - b)
-      : planWidths({ preset: opts.preset, min: opts.minWidth, max: opts.maxWidth, flips });
+      : planWidths({ preset: opts.preset, min: opts.minWidth, max: opts.maxWidth, flips: [...flips, opts.touchThreshold] });
     const split = splitByTouch(widths, opts.touchThreshold);
 
     let touchPage: Page | null = null;

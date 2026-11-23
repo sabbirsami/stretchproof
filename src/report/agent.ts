@@ -9,8 +9,9 @@ export function renderAgent(r: ScanResult, opts: { min?: Severity; limit?: numbe
   const limit = opts.limit ?? 40;
   const groups = groupIssues(r.issues, min);
   const out: string[] = [];
+  const known = r.issues.filter((i) => i.known && i.severity !== 'info').length;
   const hidden = min === 'info' ? '' : ` (${r.summary.info} info hidden)`;
-  out.push(`# stretchproof ${r.summary.error} error, ${r.summary.warn} warn${hidden} · ${r.summary.routes} routes · ${r.summary.widths} widths · ${r.baseUrl}`);
+  out.push(`# stretchproof ${r.summary.error} error, ${r.summary.warn} warn${known ? ` (${known} accepted/baseline)` : ''}${hidden} · ${r.summary.routes} routes · ${r.summary.widths} widths · ${r.baseUrl}`);
   for (const route of r.routes) if (route.error) out.push(`! route ${route.route} failed: ${route.error}`);
   for (const g of groups.slice(0, limit)) {
     const i = g.issue;
@@ -21,9 +22,10 @@ export function renderAgent(r: ScanResult, opts: { min?: Severity; limit?: numbe
       .map(([k, v]) => `${k}:${v}`)
       .join(',');
     const parts = [
-      i.severity[0].toUpperCase(),
+      i.known ? `${i.severity[0].toUpperCase()}[${i.known}]` : i.severity[0].toUpperCase(),
       i.rule,
       `id=${i.fingerprint}`,
+      g.elements > 1 && `x${g.elements}`,
       `route=${routes}`,
       `w=${rangeText(i.ranges)}${i.breakpoint ? `(${i.breakpoint})` : ''}`,
       `sel=${q(i.selector, 70)}`,
