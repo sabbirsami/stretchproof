@@ -51,6 +51,8 @@ export interface MeasureOptions {
   touch: boolean;
   rules?: RuleId[];
   maxPerRule?: number;
+  /** CSS selectors whose elements (and descendants) are never reported. */
+  ignore?: string[];
 }
 
 export interface Measurement {

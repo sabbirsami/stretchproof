@@ -40,7 +40,8 @@ export function ensureDeviceViewport(): ViewportMetaStatus {
 
 export function viewportMeta(ctx: Ctx): RawFinding[] {
   const status = (window as unknown as Record<string, ViewportMetaStatus>)[KEY] ?? readViewportMeta();
-  const target = document.querySelector('meta[name="viewport" i]') ?? document.head ?? document.documentElement;
+  const meta = status.present ? document.querySelector('meta[name="viewport" i]') : null;
+  const target = meta ?? document.head ?? document.documentElement;
   const evidence = { content: status.content || '(none)', viewportWidth: ctx.vw };
   if (!status.present || !status.deviceWidth) {
     return [

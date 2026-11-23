@@ -23,6 +23,7 @@ export interface ScanOptions {
   concurrency: number;
   timeoutMs: number;
   rules?: RuleId[];
+  ignore?: string[];
   /** Measure exactly these widths instead of a preset plan. */
   widths?: number[];
   storageState?: string;
@@ -118,6 +119,7 @@ async function measureWidths(
     const m = await callDetector<Measurement>(page, 'measure', {
       touch,
       ...(opts.rules ? { rules: opts.rules } : {}),
+      ...(opts.ignore?.length ? { ignore: opts.ignore } : {}),
     } satisfies MeasureOptions);
     if (m.scale !== 1 || m.clientWidth !== width) unreliable.push(width);
     out.push({ width, findings: m.findings });
@@ -135,8 +137,18 @@ async function screenshot(page: Page, touch: boolean, issue: Issue, dir: string,
       el.setAttribute('data-stretchproof-outline', '');
       const style = document.createElement('style');
       style.id = '__sp_outline';
-      style.textContent = '[data-stretchproof-outline]{outline:3px solid #e5484d!important;outline-offset:2px!important}';
+      style.textContent =
+        '[data-stretchproof-outline]{outline:3px solid #e5484d!important;outline-offset:-3px!important}' +
+        '#__sp_edge{position:absolute;top:0;width:0;border-left:2px dashed #e5484d;z-index:2147483647;pointer-events:none}' +
+        '#__sp_edge span{position:absolute;top:4px;right:4px;white-space:nowrap;font:600 11px/1.4 system-ui,sans-serif;background:#e5484d;color:#fff;padding:1px 5px;border-radius:3px}';
       document.head.appendChild(style);
+      // Mark where the screen ends so overflow past it is obvious in the image.
+      const edge = document.createElement('div');
+      edge.id = '__sp_edge';
+      edge.style.left = `${document.documentElement.clientWidth}px`;
+      edge.style.height = `${document.documentElement.scrollHeight}px`;
+      edge.innerHTML = `<span>${document.documentElement.clientWidth}px screen edge</span>`;
+      document.body.appendChild(edge);
       const r = el.getBoundingClientRect();
       return { x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight };
     }, issue.domPath);
@@ -155,6 +167,7 @@ async function screenshot(page: Page, touch: boolean, issue: Issue, dir: string,
     await page
       .evaluate(() => {
         document.getElementById('__sp_outline')?.remove();
+        document.getElementById('__sp_edge')?.remove();
         document.querySelectorAll('[data-stretchproof-outline]').forEach((el) => el.removeAttribute('data-stretchproof-outline'));
       })
       .catch(() => undefined);

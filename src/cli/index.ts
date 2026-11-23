@@ -1,0 +1,439 @@
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { chromium, type Browser } from 'playwright';
+import { accept, type AcceptedRef, baselineFrom, readRefs, readResult, writeRefs } from '../baseline/files.ts';
+import { listCheckpoints, restoreCheckpoint, saveCheckpoint } from '../baseline/checkpoint.ts';
+import { diffResults, failing } from '../baseline/diff.ts';
+import { sameIssue, toRef } from '../baseline/match.ts';
+import { ALL_RULES, loadConfig } from '../config/load.ts';
+import { enrich } from '../locate/enrich.ts';
+import { renderAgent } from '../report/agent.ts';
+import { rangeText } from '../report/group.ts';
+import { renderHtml } from '../report/html.ts';
+import { renderMarkdown } from '../report/markdown.ts';
+import { renderTerminal } from '../report/terminal.ts';
+import { crawl, mergeRoutes } from '../routes/crawl.ts';
+import { fileRoutes } from '../routes/file-routes.ts';
+import { DEFAULT_SCAN, scan } from '../sweep/runner.ts';
+import { PRESETS, type Preset } from '../sweep/widths.ts';
+import type { Issue, RuleId, ScanResult, Severity } from '../types.ts';
+
+declare const __SP_VERSION__: string;
+const VERSION = typeof __SP_VERSION__ === 'string' ? __SP_VERSION__ : '0.0.0-dev';
+
+export interface Io {
+  out(s: string): void;
+  err(s: string): void;
+  cwd: string;
+}
+
+const defaultIo: Io = {
+  out: (s) => process.stdout.write(`${s}\n`),
+  err: (s) => process.stderr.write(`${s}\n`),
+  cwd: process.cwd(),
+};
+
+export const BASELINE_FILE = 'stretchproof.baseline.json';
+export const ACCEPTED_FILE = 'stretchproof.accepted.json';
+const FORMATS = ['terminal', 'agent', 'json', 'md', 'html'] as const;
+type Format = (typeof FORMATS)[number];
+const SEVERITIES: Array<Severity | 'none'> = ['error', 'warn', 'info', 'none'];
+
+const HELP = `stretchproof ${VERSION}: sweep a site across viewport widths and report responsive layout failures
+
+Usage
+  stretchproof scan [url]                  scan routes at every width (url defaults to config or last run)
+  stretchproof routes [url]                list the routes a scan would cover
+  stretchproof diff <before.json> <after.json>
+  stretchproof baseline [result.json]      accept current issues as the CI baseline (${BASELINE_FILE})
+  stretchproof accept <id...> --reason ""   record issues left for a human (${ACCEPTED_FILE})
+  stretchproof checkpoint save <id> <files...> | restore <id> | list
+
+Scan options
+  --routes /,/about       routes to scan (default: config, else discovered, max 10)
+  --max-routes <n>        cap for discovered routes (default 10)
+  --preset <p>            quick | standard | deep (default standard)
+  --min <px> --max <px>   width range (default 320-1920)
+  --touch <px>            touch/mobile emulation below this width (default 1024)
+  --format <f>            terminal | agent | json | md | html (default terminal)
+  --out <dir>             also write result.json, report.md, report.html and screenshots there
+  --fail-on <s>           error | warn | info | none (default error)
+  --min-severity <s>      lowest severity to print (default warn)
+  --only <id>             re-check one issue from the last result (exit 0 when fixed)
+  --from <result.json>    result file for --only (default .stretchproof/last/result.json)
+  --rules a,b             only these rules
+  --ignore <selectors>    comma-separated selectors never reported
+  --storage-state <file>  Playwright storage state for logged-in pages
+  --reload                reload the page at every width
+  --settle <ms>           extra wait after each resize (default 60)
+  --concurrency <n>       routes scanned in parallel (default 3)
+  --project <dir>         project root for config and source hints (default cwd)
+  --no-screenshots        skip annotated screenshots
+`;
+
+function list(v: string | undefined): string[] | undefined {
+  return v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+}
+
+function num(v: string | undefined, name: string): number | undefined {
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) throw new UsageError(`--${name} must be a number`);
+  return n;
+}
+
+class UsageError extends Error {}
+
+function stateDir(project: string) {
+  return join(project, '.stretchproof');
+}
+
+function readState(project: string): { baseUrl?: string } {
+  const p = join(stateDir(project), 'state.json');
+  try {
+    return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeState(project: string, patch: Record<string, unknown>) {
+  const dir = stateDir(project);
+  mkdirSync(dir, { recursive: true });
+  const p = join(dir, 'state.json');
+  writeFileSync(p, `${JSON.stringify({ ...readState(project), ...patch }, null, 2)}\n`);
+  const gi = join(dir, '.gitignore');
+  if (!existsSync(gi)) writeFileSync(gi, '*\n');
+}
+
+async function launch(io: Io): Promise<Browser> {
+  try {
+    return await chromium.launch();
+  } catch (err) {
+    const msg = (err as Error).message;
+    if (/Executable doesn't exist|browserType.launch/.test(msg)) {
+      throw new UsageError('Chromium is not installed for Playwright. Run: npx playwright install chromium');
+    }
+    io.err(msg);
+    throw err;
+  }
+}
+
+async function discoverRoutes(browser: Browser, baseUrl: string, project: string, max: number): Promise<string[]> {
+  const fromFiles = fileRoutes(project);
+  const crawled = await crawl(browser, baseUrl, max).catch(() => [] as string[]);
+  return mergeRoutes([['/'], fromFiles, crawled], max);
+}
+
+function render(result: ScanResult, format: Format, min: Severity, screenshotDir?: string): string {
+  switch (format) {
+    case 'json':
+      return JSON.stringify(result, null, 2);
+    case 'agent':
+      return renderAgent(result, { min });
+    case 'md':
+      return renderMarkdown(result, { min });
+    case 'html':
+      return renderHtml(result, { min, screenshotDir });
+    default:
+      return renderTerminal(result, { min });
+  }
+}
+
+function writeOutputs(dir: string, result: ScanResult, min: Severity, screenshotDir: string) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'result.json'), `${JSON.stringify(result, null, 2)}\n`);
+  writeFileSync(join(dir, 'report.md'), renderMarkdown(result, { min }));
+  writeFileSync(join(dir, 'report.html'), renderHtml(result, { min, screenshotDir }));
+}
+
+/** Widths of an issue's route that straddle each failing range, for a targeted re-check. */
+function recheckWidths(issue: Issue, routeWidths: number[]): number[] {
+  const sorted = [...routeWidths].sort((a, b) => a - b);
+  const out = new Set(issue.widths);
+  for (const [start, end] of issue.ranges) {
+    const before = [...sorted].reverse().find((w) => w < start);
+    const after = sorted.find((w) => w > end);
+    if (before) out.add(before);
+    if (after) out.add(after);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+async function cmdScan(args: string[], io: Io): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      routes: { type: 'string' },
+      'max-routes': { type: 'string' },
+      preset: { type: 'string' },
+      min: { type: 'string' },
+      max: { type: 'string' },
+      touch: { type: 'string' },
+      format: { type: 'string' },
+      out: { type: 'string' },
+      'fail-on': { type: 'string' },
+      'min-severity': { type: 'string' },
+      only: { type: 'string' },
+      from: { type: 'string' },
+      rules: { type: 'string' },
+      ignore: { type: 'string' },
+      'storage-state': { type: 'string' },
+      reload: { type: 'boolean' },
+      settle: { type: 'string' },
+      concurrency: { type: 'string' },
+      project: { type: 'string' },
+      'no-screenshots': { type: 'boolean' },
+    },
+  });
+  const project = resolve(io.cwd, values.project ?? '.');
+  const config = loadConfig(project);
+  const state = readState(project);
+  const baseUrl = positionals[0] ?? config.baseUrl ?? state.baseUrl;
+  if (!baseUrl) throw new UsageError('no URL: pass one (stretchproof scan http://localhost:3000) or set baseUrl in stretchproof.config.json');
+  try {
+    new URL(baseUrl);
+  } catch {
+    throw new UsageError(`not a URL: ${baseUrl}`);
+  }
+  const format = (values.format ?? 'terminal') as Format;
+  if (!FORMATS.includes(format)) throw new UsageError(`--format must be one of ${FORMATS.join(', ')}`);
+  const preset = (values.preset ?? config.preset ?? 'standard') as Preset;
+  if (!PRESETS.includes(preset)) throw new UsageError(`--preset must be one of ${PRESETS.join(', ')}`);
+  const failOn = (values['fail-on'] ?? config.failOn ?? 'error') as Severity | 'none';
+  if (!SEVERITIES.includes(failOn)) throw new UsageError('--fail-on must be error, warn, info or none');
+  const minSeverity = (values['min-severity'] ?? 'warn') as Severity;
+  if (!SEVERITIES.includes(minSeverity) || (minSeverity as string) === 'none') throw new UsageError('--min-severity must be error, warn or info');
+  const disabled = new Set(config.disableRules ?? []);
+  let rules = (list(values.rules) as RuleId[] | undefined) ?? (disabled.size ? ALL_RULES.filter((r) => !disabled.has(r)) : undefined);
+  if (rules?.some((r) => !ALL_RULES.includes(r))) throw new UsageError(`unknown rule; rules are ${ALL_RULES.join(', ')}`);
+  const maxRoutes = num(values['max-routes'], 'max-routes') ?? config.maxRoutes ?? 10;
+
+  // Targeted re-check of a single issue from a previous result.
+  let only: { issue: Issue; widths: number[] } | undefined;
+  if (values.only) {
+    const from = resolve(io.cwd, values.from ?? join(stateDir(project), 'last', 'result.json'));
+    if (!existsSync(from)) throw new UsageError(`--only needs a previous result; ${from} not found`);
+    const prev = readResult(from);
+    const issue = prev.issues.find((i) => i.fingerprint === values.only || i.fingerprint.startsWith(values.only!));
+    if (!issue) throw new UsageError(`no issue ${values.only} in ${from}`);
+    const routeWidths = prev.routes.find((r) => r.route === issue.route)?.widths ?? issue.widths;
+    only = { issue, widths: recheckWidths(issue, routeWidths) };
+    rules = [issue.rule];
+  }
+
+  const browser = await launch(io);
+  const outDir = join(stateDir(project), 'last');
+  const screenshotDir = join(outDir, 'screenshots');
+  try {
+    let routes = list(values.routes) ?? config.routes;
+    if (only) routes = [only.issue.route];
+    if (!routes?.length) routes = await discoverRoutes(browser, baseUrl, project, maxRoutes);
+    const quiet = format !== 'terminal' || Boolean(only);
+    if (!quiet) io.err(`scanning ${routes.length} route${routes.length === 1 ? '' : 's'} of ${baseUrl} (${preset})…`);
+    if (!only) rmSync(screenshotDir, { recursive: true, force: true });
+    const raw = await scan({
+      ...DEFAULT_SCAN,
+      baseUrl,
+      routes,
+      browser,
+      preset,
+      minWidth: num(values.min, 'min') ?? config.minWidth ?? DEFAULT_SCAN.minWidth,
+      maxWidth: num(values.max, 'max') ?? config.maxWidth ?? DEFAULT_SCAN.maxWidth,
+      touchThreshold: num(values.touch, 'touch') ?? config.touchThreshold ?? DEFAULT_SCAN.touchThreshold,
+      settleMs: num(values.settle, 'settle') ?? config.settleMs ?? DEFAULT_SCAN.settleMs,
+      concurrency: num(values.concurrency, 'concurrency') ?? config.concurrency ?? DEFAULT_SCAN.concurrency,
+      reload: Boolean(values.reload),
+      ...(rules ? { rules } : {}),
+      ignore: [...(config.ignore ?? []), ...(list(values.ignore) ?? [])],
+      ...(only ? { widths: only.widths } : {}),
+      ...(values['storage-state'] ?? config.storageState
+        ? { storageState: resolve(project, (values['storage-state'] ?? config.storageState)!) }
+        : {}),
+      ...(values['no-screenshots'] || only ? {} : { screenshots: { dir: screenshotDir, max: 20 } }),
+      onRoute: (route, issues) => {
+        if (quiet) return;
+        const n = issues.filter((i) => i.severity !== 'info').length;
+        io.err(`  ${route.error ? '✖' : '✓'} ${route.route} ${route.error ? route.error : `${route.widths.length} widths, ${n} issue${n === 1 ? '' : 's'}`} (${(route.durationMs / 1000).toFixed(1)}s)`);
+      },
+    });
+    const result = enrich(raw, project);
+    writeState(project, { baseUrl, lastScanAt: result.startedAt });
+
+    if (only) {
+      const ref = toRef(only.issue);
+      const still = result.issues.find((i) => sameIssue(ref, toRef(i)));
+      if (format === 'json') io.out(JSON.stringify({ id: only.issue.fingerprint, fixed: !still, issue: still ?? null }, null, 2));
+      else if (still) io.out(`STILL FAILING ${still.rule} id=${only.issue.fingerprint} at ${rangeText(still.ranges)}: ${still.message}`);
+      else io.out(`FIXED ${only.issue.rule} id=${only.issue.fingerprint} (checked ${only.widths.length} widths on ${only.issue.route})`);
+      return still ? 1 : 0;
+    }
+
+    writeOutputs(outDir, result, minSeverity, screenshotDir);
+    if (values.out) {
+      const dir = resolve(io.cwd, values.out);
+      writeOutputs(dir, result, minSeverity, screenshotDir);
+      if (existsSync(screenshotDir)) {
+        mkdirSync(join(dir, 'screenshots'), { recursive: true });
+        for (const i of result.issues) {
+          if (i.screenshot && existsSync(join(screenshotDir, i.screenshot))) {
+            writeFileSync(join(dir, 'screenshots', i.screenshot), readFileSync(join(screenshotDir, i.screenshot)));
+          }
+        }
+      }
+    }
+    io.out(render(result, format, minSeverity, screenshotDir));
+
+    const known = [...readRefs(join(project, BASELINE_FILE)), ...readRefs<AcceptedRef>(join(project, ACCEPTED_FILE))];
+    const fails = failing(result, failOn, known);
+    const routeErrors = result.routes.filter((r) => r.error).length;
+    if (format === 'terminal' && known.length && fails.length) io.err(`${fails.length} issue(s) not in the baseline or accepted list`);
+    if (routeErrors === result.routes.length) return 2;
+    return fails.length ? 1 : 0;
+  } finally {
+    await browser.close();
+  }
+}
+
+async function cmdRoutes(args: string[], io: Io): Promise<number> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { 'max-routes': { type: 'string' }, project: { type: 'string' } } });
+  const project = resolve(io.cwd, values.project ?? '.');
+  const config = loadConfig(project);
+  const baseUrl = positionals[0] ?? config.baseUrl ?? readState(project).baseUrl;
+  if (!baseUrl) throw new UsageError('no URL given');
+  if (config.routes?.length) {
+    io.out(config.routes.join('\n'));
+    return 0;
+  }
+  const browser = await launch(io);
+  try {
+    io.out((await discoverRoutes(browser, baseUrl, project, num(values['max-routes'], 'max-routes') ?? config.maxRoutes ?? 10)).join('\n'));
+    return 0;
+  } finally {
+    await browser.close();
+  }
+}
+
+function cmdDiff(args: string[], io: Io): number {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { format: { type: 'string' }, 'min-severity': { type: 'string' } } });
+  if (positionals.length !== 2) throw new UsageError('usage: stretchproof diff <before.json> <after.json>');
+  const [a, b] = positionals.map((p) => readResult(resolve(io.cwd, p)));
+  const d = diffResults(a, b, (values['min-severity'] ?? 'warn') as Severity);
+  if (values.format === 'json') {
+    const brief = (i: Issue) => ({ id: i.fingerprint, rule: i.rule, severity: i.severity, route: i.route, ranges: i.ranges, selector: i.selector, message: i.message });
+    io.out(JSON.stringify({ fixed: d.fixed.map(brief), new: d.new.map(brief), unchanged: d.unchanged.length }, null, 2));
+  } else {
+    io.out(`fixed ${d.fixed.length} · new ${d.new.length} · unchanged ${d.unchanged.length}`);
+    for (const i of d.fixed) io.out(`  FIXED ${i.rule} ${i.route} ${rangeText(i.ranges)} ${i.selector} id=${i.fingerprint}`);
+    for (const i of d.new) io.out(`  NEW   ${i.severity} ${i.rule} ${i.route} ${rangeText(i.ranges)} ${i.selector} id=${i.fingerprint}: ${i.message}`);
+  }
+  return d.new.length ? 1 : 0;
+}
+
+function cmdBaseline(args: string[], io: Io): number {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { out: { type: 'string' }, project: { type: 'string' } } });
+  const project = resolve(io.cwd, values.project ?? '.');
+  const from = resolve(io.cwd, positionals[0] ?? join(stateDir(project), 'last', 'result.json'));
+  if (!existsSync(from)) throw new UsageError(`${from} not found; run stretchproof scan first`);
+  const entries = baselineFrom(readResult(from));
+  const out = resolve(io.cwd, values.out ?? join(project, BASELINE_FILE));
+  writeRefs(out, entries);
+  io.out(`baseline: ${entries.length} issue(s) written to ${out}`);
+  return 0;
+}
+
+function cmdAccept(args: string[], io: Io): number {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { reason: { type: 'string' }, from: { type: 'string' }, project: { type: 'string' } } });
+  if (!positionals.length) throw new UsageError('usage: stretchproof accept <id...> --reason "why"');
+  if (!values.reason) throw new UsageError('--reason is required so the next person knows why');
+  const project = resolve(io.cwd, values.project ?? '.');
+  const result = readResult(resolve(io.cwd, values.from ?? join(stateDir(project), 'last', 'result.json')));
+  const picked = positionals.map((id) => {
+    const i = result.issues.find((x) => x.fingerprint === id || x.fingerprint.startsWith(id));
+    if (!i) throw new UsageError(`no issue ${id} in the last result`);
+    return i;
+  });
+  const path = join(project, ACCEPTED_FILE);
+  writeRefs(path, accept(readRefs<AcceptedRef>(path), picked, values.reason));
+  io.out(`accepted ${picked.length} issue(s) in ${path}`);
+  return 0;
+}
+
+function cmdCheckpoint(args: string[], io: Io): number {
+  const [sub, id, ...files] = args;
+  const project = io.cwd;
+  if (sub === 'save') {
+    if (!id || !files.length) throw new UsageError('usage: stretchproof checkpoint save <id> <files...>');
+    const m = saveCheckpoint(project, id, files);
+    io.out(`checkpoint ${id}: saved ${m.files.length} file(s)`);
+    return 0;
+  }
+  if (sub === 'restore') {
+    if (!id) throw new UsageError('usage: stretchproof checkpoint restore <id>');
+    const m = restoreCheckpoint(project, id);
+    io.out(`checkpoint ${id}: restored ${m.files.map((f) => f.path).join(', ')}`);
+    return 0;
+  }
+  if (sub === 'list') {
+    io.out(listCheckpoints(project).join('\n'));
+    return 0;
+  }
+  throw new UsageError('usage: stretchproof checkpoint save|restore|list');
+}
+
+export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
+  const [cmd, ...rest] = argv;
+  try {
+    switch (cmd) {
+      case 'scan':
+        return await cmdScan(rest, io);
+      case 'routes':
+        return await cmdRoutes(rest, io);
+      case 'diff':
+        return cmdDiff(rest, io);
+      case 'baseline':
+        return cmdBaseline(rest, io);
+      case 'accept':
+        return cmdAccept(rest, io);
+      case 'checkpoint':
+        return cmdCheckpoint(rest, io);
+      case '-v':
+      case '--version':
+        io.out(VERSION);
+        return 0;
+      case undefined:
+      case '-h':
+      case '--help':
+      case 'help':
+        io.out(HELP);
+        return 0;
+      default:
+        if (cmd.startsWith('http')) return await cmdScan(argv, io);
+        throw new UsageError(`unknown command "${cmd}"\n\n${HELP}`);
+    }
+  } catch (err) {
+    if (err instanceof UsageError || (err as { code?: string }).code?.startsWith('ERR_PARSE_ARGS')) {
+      io.err(`stretchproof: ${(err as Error).message}`);
+      return 2;
+    }
+    io.err(`stretchproof: ${(err as Error).stack ?? err}`);
+    return 2;
+  }
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+
+if (isMain) {
+  run(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}

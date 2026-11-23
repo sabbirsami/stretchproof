@@ -45,12 +45,23 @@ export function measure(opts: MeasureOptions): Measurement {
       findings.push(f);
     }
   }
+  const ignore = opts.ignore?.filter(Boolean).join(',');
+  const kept = ignore
+    ? findings.filter((f) => {
+        try {
+          const el = document.querySelector(f.domPath);
+          return !(el && el.closest(ignore));
+        } catch {
+          return true;
+        }
+      })
+    : findings;
   const doc = document.documentElement;
   return {
     clientWidth: doc.clientWidth,
     clientHeight: doc.clientHeight,
     scrollWidth: Math.max(doc.scrollWidth, document.body?.scrollWidth ?? 0),
     scale: Math.round((window.visualViewport?.scale ?? 1) * 1000) / 1000,
-    findings,
+    findings: kept,
   };
 }
