@@ -1,5 +1,6 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 interface Manifest {
   id: string;
@@ -53,26 +54,98 @@ export function saveCheckpoint(root: string, id: string, files: string[]): Manif
   return manifest;
 }
 
-export function restoreCheckpoint(root: string, id: string): Manifest {
+export interface RestoreHooks {
+  /** Test seam: runs after validation, before any file is touched. */
+  afterValidate?: () => void;
+  /** Test seam: runs before each file is moved into place during commit. */
+  beforeCommit?: (index: number) => void;
+}
+
+function readManifest(dir: string, id: string): Manifest {
+  let m: unknown;
+  try {
+    m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  } catch (err) {
+    throw new Error(`checkpoint ${id} has an unreadable manifest (${(err as Error).message})`);
+  }
+  const ok =
+    typeof m === 'object' &&
+    m !== null &&
+    Array.isArray((m as Manifest).files) &&
+    (m as Manifest).files.every((f) => f && typeof f.path === 'string' && f.path.length > 0 && typeof f.existed === 'boolean');
+  if (!ok) throw new Error(`checkpoint ${id} has an invalid manifest`);
+  return m as Manifest;
+}
+
+const lexists = (p: string) => {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const sidecar = (target: string, tag: string) => join(dirname(target), `.${basename(target)}.sp-${tag}-${process.pid}-${randomBytes(4).toString('hex')}`);
+
+/**
+ * Put every checkpointed file back, all or nothing:
+ * 1. validate the manifest, every path, and that every saved copy exists;
+ * 2. re-check each path and stage the saved copy beside its target (a failure removes the staged copies);
+ * 3. move the current file aside and rename the staged copy into place (rename replaces a symlink
+ *    instead of writing through it); any failure moves every file back.
+ */
+export function restoreCheckpoint(root: string, id: string, hooks: RestoreHooks = {}): Manifest {
   if (!ID.test(id)) throw new Error(`invalid checkpoint id "${id}"`);
   const dir = join(root, '.stretchproof', 'checkpoints', id);
-  const path = join(dir, 'manifest.json');
-  if (!existsSync(path)) throw new Error(`no checkpoint named "${id}"`);
-  const manifest = JSON.parse(readFileSync(path, 'utf8')) as Manifest;
-  // Validate everything before touching the working tree, so a bad manifest changes nothing.
+  if (!existsSync(join(dir, 'manifest.json'))) throw new Error(`no checkpoint named "${id}"`);
+  const manifest = readManifest(dir, id);
   for (const f of manifest.files) {
     insideProject(root, f.path);
     if (f.existed && !existsSync(join(dir, 'files', f.path))) throw new Error(`checkpoint ${id} is missing its copy of ${f.path}`);
   }
-  for (const f of manifest.files) {
-    const target = join(root, f.path);
-    if (f.existed) {
+  hooks.afterValidate?.();
+
+  const staged: Array<{ target: string; tmp?: string }> = [];
+  try {
+    for (const f of manifest.files) {
+      insideProject(root, f.path); // again: the tree may have changed since validation
+      const target = join(root, f.path);
+      if (lexists(target) && !lstatSync(target).isFile()) throw new Error(`${f.path} is no longer a regular file; restore it by hand`);
+      if (!f.existed) {
+        staged.push({ target });
+        continue;
+      }
       mkdirSync(dirname(target), { recursive: true });
-      copyFileSync(join(dir, 'files', f.path), target);
-    } else {
-      rmSync(target, { force: true });
+      const tmp = sidecar(target, 'restore');
+      copyFileSync(join(dir, 'files', f.path), tmp, fsConstants.COPYFILE_EXCL);
+      staged.push({ target, tmp });
     }
+  } catch (err) {
+    for (const s of staged) if (s.tmp) rmSync(s.tmp, { force: true });
+    throw err;
   }
+
+  const moved: Array<{ target: string; backup?: string }> = [];
+  try {
+    staged.forEach((s, i) => {
+      hooks.beforeCommit?.(i);
+      let backup: string | undefined;
+      if (lexists(s.target)) {
+        backup = sidecar(s.target, 'backup');
+        renameSync(s.target, backup);
+      }
+      moved.push({ target: s.target, backup });
+      if (s.tmp) renameSync(s.tmp, s.target);
+    });
+  } catch (err) {
+    for (const m of moved.reverse()) {
+      if (m.backup) renameSync(m.backup, m.target);
+      else rmSync(m.target, { force: true });
+    }
+    for (const s of staged) if (s.tmp) rmSync(s.tmp, { force: true });
+    throw err;
+  }
+  for (const m of moved) if (m.backup) rmSync(m.backup, { force: true });
   return manifest;
 }
 
