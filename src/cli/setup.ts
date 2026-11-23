@@ -105,7 +105,10 @@ function hookEdits(project: string, agent: Agent, add: boolean): FileEdit[] {
       stop: { command: guardCmd('stop', 'cursor'), timeout: 90, loop_limit: 2 },
     }, add);
     if (!add && !existsSync(path)) return [];
-    return [{ path, content: `${JSON.stringify({ ...cur, version: cur.version ?? 1, hooks }, null, 2)}\n` }];
+    const next = { ...cur, version: cur.version ?? 1, hooks };
+    // On removal, a file left with only {version, hooks: {}} says nothing: delete it.
+    const empty = !add && !Object.keys(hooks).length && Object.keys(next).every((k) => k === 'version' || k === 'hooks');
+    return [{ path, content: empty ? null : `${JSON.stringify(next, null, 2)}\n` }];
   }
   if (agent === 'copilot') {
     // https://docs.github.com/en/copilot/reference/hooks-reference: .github/hooks/*.json, timeoutSec in seconds.
@@ -128,7 +131,7 @@ function hookEdits(project: string, agent: Agent, add: boolean): FileEdit[] {
     if (!add && !existsSync(path)) return [];
     const next: Record<string, unknown> = { ...cur, hooks };
     if (!Object.keys(hooks).length) delete next.hooks;
-    return [{ path, content: `${JSON.stringify(next, null, 2)}\n` }];
+    return [{ path, content: !add && !Object.keys(next).length ? null : `${JSON.stringify(next, null, 2)}\n` }];
   }
   return [];
 }
@@ -246,17 +249,7 @@ export function setup(o: SetupOptions): SetupResult {
     if (e.content === null) {
       if (exists) {
         changes.push({ action: 'remove', path: e.path });
-        actions.push(() => {
-          rmSync(e.path, { force: true });
-          // Tidy up the folder we created (.gemini/commands/stretchproof) only once it is empty.
-          if (e.path.includes(join('commands', 'stretchproof', ''))) {
-            try {
-              rmdirSync(dirname(e.path));
-            } catch {
-              // not empty: someone else's commands live there too
-            }
-          }
-        });
+        actions.push(() => rmSync(e.path, { force: true }));
       }
       continue;
     }
@@ -268,6 +261,21 @@ export function setup(o: SetupOptions): SetupResult {
   }
 
   if (!o.dryRun) for (const a of actions) a();
+  if (!add && !o.dryRun) {
+    // Prune folders left empty by the removal (.agents/skills, .gemini/commands/stretchproof, ...),
+    // walking up to the project or home directory. rmdir refuses non-empty folders, so nothing else goes.
+    const stop = o.user ? (o.home ?? homedir()) : o.project;
+    for (const c of changes) {
+      if (c.action !== 'remove') continue;
+      for (let dir = dirname(c.path); dir.startsWith(stop) && dir !== stop; dir = dirname(dir)) {
+        try {
+          rmdirSync(dir);
+        } catch {
+          break;
+        }
+      }
+    }
+  }
   return { changes, next: add ? nextSteps(o.agent, withGuard, Boolean(o.user)) : [] };
 }
 

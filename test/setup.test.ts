@@ -196,6 +196,24 @@ describe('opencode', () => {
   });
 });
 
+describe('install then remove leaves a fresh project as it was', () => {
+  test.each(['cursor', 'copilot', 'gemini', 'opencode', 'generic'] as const)('%s', (agent) => {
+    const dir = fresh();
+    setup({ project: dir, agent, skillsSource: SKILLS });
+    expect(readdirSync(dir).length).toBeGreaterThan(0);
+    setup({ project: dir, agent, remove: true, skillsSource: SKILLS });
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  test('--user removal prunes only empty folders in home', () => {
+    const home = fresh();
+    mkdirSync(join(home, '.agents/skills/mine'), { recursive: true });
+    setup({ project: fresh(), agent: 'generic', user: true, home, skillsSource: SKILLS });
+    setup({ project: fresh(), agent: 'generic', user: true, home, remove: true, skillsSource: SKILLS });
+    expect(readdirSync(join(home, '.agents/skills'))).toEqual(['mine']);
+  });
+});
+
 describe('CLI', () => {
   test('claude and codex print the native plugin commands and change nothing', async () => {
     const io = captureIo();
