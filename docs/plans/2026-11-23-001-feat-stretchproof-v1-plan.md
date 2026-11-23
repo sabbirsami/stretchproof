@@ -211,7 +211,7 @@ Decided by the agent while the owner was away; each can be revisited.
 **Fix loop and plugin**
 
 - KTD13. **The fix loop lives in the skill; the CLI supplies deterministic primitives.** The CLI offers `scan`, `scan --only <fingerprint>` (re-check one issue by structural path at its widths), `diff` between two results, and `checkpoint save|restore` of named files. After each fix the skill re-sweeps the issue's routes at the standard preset and diffs against the pre-fix result; a new warning or error reverts that fix immediately, so no end-of-run bisecting is needed. A final full sweep is a safety net whose surprises are reported, not auto-reverted.
-- KTD14. **Issues left for a human are recorded.** The fix skill writes them to `.stretchproof/accepted.json`; the guard and `--fail-on` ignore accepted fingerprints.
+- KTD14. **Issues left for a human are recorded.** The fix skill records them with `stretchproof accept`, which writes the committable `stretchproof.accepted.json` (with reason and date); the baseline lives beside it in `stretchproof.baseline.json`. The guard and `--fail-on` ignore both.
 - KTD15. **The plugin resolves the CLI without downloading in hooks.** Order: `STRETCHPROOF_BIN`, the project's `node_modules/.bin/stretchproof`, then `npx -y stretchproof@1` for skills only. Hooks use `npx --no-install` and stay silent if the CLI is unavailable.
 - KTD16. **Skills are namespaced under the plugin.** `skills/fix/` becomes `/stretchproof:fix` and `skills/scan/` becomes `/stretchproof:scan`. The fix skill finds a running dev server, or starts the project's dev script in the background, waits for it, records the URL in `.stretchproof/state.json`, and stops the server at the end if it started it.
 
@@ -268,7 +268,7 @@ sequenceDiagram
     end
   end
   A->>C: final full scan (report surprises)
-  A->>F: write accepted.json for human decisions
+  A->>C: accept <id> --reason (human decisions)
 ```
 
 Guard state per session:
@@ -515,7 +515,7 @@ stretchproof/
 **Requirements:** R16, R23, F4, AE5.
 **Dependencies:** U9.
 **Files:** `src/baseline/baseline.ts`, `src/baseline/match.ts`, `src/baseline/diff.ts`, `src/baseline/checkpoint.ts`, `test/baseline.test.ts`.
-**Approach:** Matching per KTD10 (fingerprint, then fuzzy fallback). Checkpoints copy named files into `.stretchproof/checkpoints/<id>/` and restore them byte for byte.
+**Approach:** Matching per KTD10 (fingerprint, then fuzzy fallback). Checkpoints copy named files into `.stretchproof/checkpoints/<id>/` and restore them byte for byte. `scan --no-save` skips writing `.stretchproof/last` so the guard never clobbers a fix run's results.
 **Test scenarios:**
 - Baseline then rescan exits 0; a new bug exits 1 and lists only the new issue.
 - `diff` reports fixed, new, and unchanged; an issue whose structural path changed but text and range match counts as unchanged.

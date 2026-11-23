@@ -1,0 +1,32 @@
+# .github/workflows/stretchproof.yml — fail PRs that introduce responsive layout breaks.
+name: Responsive layout
+
+on:
+  pull_request:
+
+jobs:
+  stretchproof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Start the app
+        run: |
+          npm run start -- --port 3000 &
+          npx --yes wait-on http://localhost:3000 --timeout 120000
+      - name: Scan
+        run: npx --yes stretchproof@^0.1 scan http://localhost:3000 --preset standard --format md --out stretchproof-report --fail-on error
+      - name: Report
+        if: always()
+        run: cat stretchproof-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stretchproof
+          path: stretchproof-report
