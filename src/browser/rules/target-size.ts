@@ -5,6 +5,7 @@ export const TARGETS =
   'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=option]';
 
 const MIN = 24;
+const LISTS = 'ul,ol,menu,nav,[role=list],[role=menu],[role=menubar],[role=tablist],[role=listbox]';
 const ADVISORY = 44;
 
 function rectCircleDistance(cx: number, cy: number, r: DOMRect): number {
@@ -39,6 +40,7 @@ export function targetSize(ctx: Ctx): RawFinding[] {
   });
 
   const findings: RawFinding[] = [];
+  const crowdedSmall: typeof info = [];
   for (const t of info) {
     const size = `${Math.round(t.r.width)}×${Math.round(t.r.height)}px`;
     const native = t.el.matches('input[type=checkbox],input[type=radio]') && ctx.style(t.el).appearance !== 'none';
@@ -49,18 +51,12 @@ export function targetSize(ctx: Ctx): RawFinding[] {
           u !== t &&
           (rectCircleDistance(t.cx, t.cy, u.r) < MIN / 2 || (u.small && Math.hypot(t.cx - u.cx, t.cy - u.cy) < MIN)),
       );
-      if (!crowded) continue;
-      findings.push(
-        ctx.finding(t.el, {
-          rule: 'target-size',
-          severity: 'warn',
-          message: `<${t.el.tagName.toLowerCase()}> target is ${size} with neighbours closer than 24px (WCAG 2.5.8 needs 24×24px or spacing)`,
-          metric: MIN - Math.min(t.r.width, t.r.height),
-          evidence: { width: Math.round(t.r.width), height: Math.round(t.r.height), viewportWidth: ctx.vw },
-          hints: ['enlarge the hit area with padding or min-width/min-height: 24px (44px recommended on touch)'],
-        }),
-      );
-    } else if (ctx.touch && Math.min(t.r.width, t.r.height) < ADVISORY - 0.5) {
+      if (crowded) {
+        crowdedSmall.push(t);
+        continue;
+      }
+    }
+    if (ctx.touch && Math.min(t.r.width, t.r.height) < ADVISORY - 0.5) {
       findings.push(
         ctx.finding(t.el, {
           rule: 'target-size',
@@ -68,6 +64,36 @@ export function targetSize(ctx: Ctx): RawFinding[] {
           message: `<${t.el.tagName.toLowerCase()}> target is ${size}; 44×44px is recommended for touch`,
           metric: ADVISORY - Math.min(t.r.width, t.r.height),
           evidence: { width: Math.round(t.r.width), height: Math.round(t.r.height), viewportWidth: ctx.vw },
+        }),
+      );
+    }
+  }
+
+  // Report crowded targets in the same list once, on the list.
+  const byList = new Map<Element | null, typeof crowdedSmall>();
+  for (const t of crowdedSmall) {
+    const list = t.el.closest(LISTS);
+    byList.set(list, [...(byList.get(list) ?? []), t]);
+  }
+  for (const [list, items] of byList) {
+    // Always the list when there is one, so the issue keeps one identity at every width.
+    const groups = list ? [{ el: list, items }] : items.map((t) => ({ el: t.el, items: [t] }));
+    for (const g of groups) {
+      const t = g.items[0];
+      const minSide = Math.min(...g.items.map((x) => Math.min(x.r.width, x.r.height)));
+      const size = `${Math.round(t.r.width)}×${Math.round(t.r.height)}px`;
+      const many = g.el !== t.el;
+      findings.push(
+        ctx.finding(g.el, {
+          rule: 'target-size',
+          severity: 'warn',
+          message: many
+            ? `${g.items.length} targets in this list are as small as ${Math.round(minSide)}px with neighbours closer than 24px (WCAG 2.5.8)`
+            : `<${t.el.tagName.toLowerCase()}> target is ${size} with neighbours closer than 24px (WCAG 2.5.8 needs 24×24px or spacing)`,
+          metric: MIN - minSide,
+          evidence: { smallestPx: Math.round(minSide), targets: g.items.length, viewportWidth: ctx.vw },
+          hints: ['enlarge the hit area with padding or min-width/min-height: 24px (44px recommended on touch)'],
+          ...(many ? { count: g.items.length } : {}),
         }),
       );
     }

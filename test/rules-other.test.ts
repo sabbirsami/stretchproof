@@ -115,3 +115,15 @@ describe('clean page', () => {
     expect(f).toEqual([]);
   });
 });
+
+describe('real-world noise (from dogfooding)', () => {
+  test('fixed banners over text, cropped aria-hidden wordmarks, and lists of small links', async () => {
+    const f = (await findingsAt('realworld-noise', 375)).findings.filter((x) => x.severity !== 'info');
+    expect(byRule(f, 'text-overlap')).toEqual([]);
+    expect(byRule(f, 'text-clipped')).toEqual([]);
+    const targets = byRule(f, 'target-size');
+    expect(targets).toHaveLength(1);
+    expect(targets[0].tag).toBe('ol');
+    expect(targets[0].count).toBe(4);
+  });
+});

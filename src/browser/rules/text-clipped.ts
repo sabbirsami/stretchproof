@@ -34,6 +34,8 @@ export function textClipped(ctx: Ctx): RawFinding[] {
       if (!(n.textContent ?? '').trim()) continue;
       const parent = n.parentElement;
       if (!parent || (parent !== el && !ctx.isVisible(parent))) continue;
+      // Decorative text hidden from assistive tech (cropped wordmarks) is clipped on purpose.
+      if (parent.closest('[aria-hidden="true"]')) continue;
       range.selectNodeContents(n);
       for (const r of Array.from(range.getClientRects())) {
         if (clipX && overX) worst = Math.max(worst, r.right - pad.right, pad.left - r.left);

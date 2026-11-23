@@ -25,12 +25,12 @@ export async function prepare(page: Page, opts: { scrollThrough?: boolean; settl
       window.scrollTo(0, 0);
     });
   }
-  await settle(page, opts.settleMs ?? 60);
+  await settle(page, opts.settleMs ?? 60, 'all');
 }
 
 /** Wait for a stable layout: finish or cancel animations, fonts, images, two frames. */
-export async function settle(page: Page, delayMs = 60): Promise<void> {
-  await page.evaluate(async (delay) => {
+export async function settle(page: Page, delayMs = 60, images: 'all' | 'near' = 'near'): Promise<void> {
+  await page.evaluate(async ([delay, mode]) => {
     for (const a of document.getAnimations()) {
       try {
         const end = a.effect?.getComputedTiming().endTime;
@@ -45,16 +45,18 @@ export async function settle(page: Page, delayMs = 60): Promise<void> {
       }
     }
     await (document.fonts?.ready ?? Promise.resolve());
-    const pending = Array.from(document.images).filter((img) => !img.complete);
+    // Lazy images far below the fold never load, so per-width waits only cover nearby images.
+    const near = (img: HTMLImageElement) => img.getBoundingClientRect().top < window.innerHeight * 2;
+    const pending = Array.from(document.images).filter((img) => !img.complete && (mode === 'all' || near(img)));
     if (pending.length) {
       await Promise.race([
         Promise.all(pending.map((img) => img.decode().catch(() => undefined))),
-        new Promise((r) => setTimeout(r, 1500)),
+        new Promise((r) => setTimeout(r, mode === 'all' ? 3000 : 400)),
       ]);
     }
     if (delay) await new Promise((r) => setTimeout(r, delay));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  }, delayMs);
+  }, [delayMs, images] as const);
 }
 
 /**

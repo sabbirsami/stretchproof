@@ -47,6 +47,9 @@ export function textOverlap(ctx: Ctx): RawFinding[] {
         const b = items[idx[y]];
         const key = `${idx[x]}:${idx[y]}`;
         if (seen.has(key) || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        // A fixed layer (cookie banner, sticky bar) floating over page text is an overlay, not a
+        // layout collision; fixed-coverage judges overlays. Compare only within the same layer.
+        if (ctx.fixedAncestor(a.el) !== ctx.fixedAncestor(b.el)) continue;
         let best = 0;
         for (const ra of a.rects) {
           for (const rb of b.rects) {
