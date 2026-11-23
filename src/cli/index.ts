@@ -71,6 +71,7 @@ Scan options
   --concurrency <n>       routes scanned in parallel (default 3)
   --project <dir>         project root for config and source hints (default cwd)
   --no-screenshots        skip annotated screenshots
+  --no-save               do not write .stretchproof/last or state (used by the guard)
 `;
 
 function list(v: string | undefined): string[] | undefined {
@@ -187,6 +188,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       concurrency: { type: 'string' },
       project: { type: 'string' },
       'no-screenshots': { type: 'boolean' },
+      'no-save': { type: 'boolean' },
     },
   });
   const project = resolve(io.cwd, values.project ?? '.');
@@ -234,7 +236,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
     if (!routes?.length) routes = await discoverRoutes(browser, baseUrl, project, maxRoutes);
     const quiet = format !== 'terminal' || Boolean(only);
     if (!quiet) io.err(`scanning ${routes.length} route${routes.length === 1 ? '' : 's'} of ${baseUrl} (${preset})…`);
-    if (!only) rmSync(screenshotDir, { recursive: true, force: true });
+    if (!only && !values['no-save']) rmSync(screenshotDir, { recursive: true, force: true });
     const raw = await scan({
       ...DEFAULT_SCAN,
       baseUrl,
@@ -253,7 +255,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       ...(values['storage-state'] ?? config.storageState
         ? { storageState: resolve(project, (values['storage-state'] ?? config.storageState)!) }
         : {}),
-      ...(values['no-screenshots'] || only ? {} : { screenshots: { dir: screenshotDir, max: 20 } }),
+      ...(values['no-screenshots'] || values['no-save'] || only ? {} : { screenshots: { dir: screenshotDir, max: 20 } }),
       onRoute: (route, issues) => {
         if (quiet) return;
         const n = issues.filter((i) => i.severity !== 'info').length;
@@ -261,7 +263,8 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       },
     });
     const result = enrich(raw, project);
-    writeState(project, { baseUrl, lastScanAt: result.startedAt });
+    const save = !values['no-save'];
+    if (save) writeState(project, { baseUrl, lastScanAt: result.startedAt });
 
     if (only) {
       const ref = toRef(only.issue);
@@ -272,7 +275,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       return still ? 1 : 0;
     }
 
-    writeOutputs(outDir, result, minSeverity, screenshotDir);
+    if (save) writeOutputs(outDir, result, minSeverity, screenshotDir);
     if (values.out) {
       const dir = resolve(io.cwd, values.out);
       writeOutputs(dir, result, minSeverity, screenshotDir);

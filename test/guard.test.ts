@@ -1,0 +1,202 @@
+import { describe, expect, test } from 'vitest';
+import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as guardLib from '../plugin/scripts/guard-lib.mjs';
+
+// The guard is plain JS; assertions below read optional fields freely.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const guard: any = guardLib;
+
+const T0 = 1_800_000_000_000;
+
+function project(withUrl = true) {
+  const dir = mkdtempSync(join(tmpdir(), 'sp-guard-'));
+  mkdirSync(join(dir, 'app'));
+  writeFileSync(join(dir, 'app/page.tsx'), 'export default function Page() { return null }\n');
+  writeFileSync(join(dir, 'README.md'), '# readme\n');
+  if (withUrl) writeFileSync(join(dir, 'stretchproof.config.json'), JSON.stringify({ baseUrl: 'http://localhost:3999' }));
+  return dir;
+}
+
+const touch = (dir: string, file: string, ms: number) => utimesSync(join(dir, file), new Date(ms), new Date(ms));
+
+const issue = (over: Record<string, unknown> = {}) => ({
+  fingerprint: 'fp1',
+  rule: 'page-overflow',
+  severity: 'error',
+  route: '/',
+  message: '<h1> extends 37px past the 360px viewport',
+  selector: 'h1.title',
+  text: 'Hello world',
+  ranges: [[320, 412]],
+  source: [{ via: 'search', file: 'app/page.tsx', line: 3 }],
+  ...over,
+});
+
+const deps = (dir: string, over: Record<string, unknown> = {}) => ({
+  now: T0 + 60_000,
+  projectDir: dir,
+  state: { startedAt: T0, blocks: 0, baseline: { '/': [] }, routes: ['/'] },
+  reachable: async () => true,
+  scan: async () => ({ routes: [{ route: '/' }], issues: [] }),
+  known: [],
+  ...over,
+});
+
+describe('changed UI files', () => {
+  test('README edits are ignored; page edits are recorded', () => {
+    const dir = project();
+    touch(dir, 'README.md', T0 + 1000);
+    touch(dir, 'app/page.tsx', T0 - 1000);
+    expect(guard.changedUiFiles(dir, T0)).toEqual([]);
+    touch(dir, 'app/page.tsx', T0 + 1000);
+    expect(guard.changedUiFiles(dir, T0)).toEqual(['app/page.tsx']);
+  });
+
+  test('works inside a git repository too', () => {
+    const dir = project();
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    touch(dir, 'app/page.tsx', T0 + 1000);
+    expect(guard.changedUiFiles(dir, T0)).toEqual(['app/page.tsx']);
+  });
+
+  test('routes: page files map to their route, shared files to known routes', () => {
+    expect(guard.routesFor(['app/about/page.tsx'], ['/x'])).toEqual(['/about']);
+    expect(guard.routesFor(['components/Header.tsx'], ['/about', '/shop'])).toEqual(['/', '/about', '/shop']);
+  });
+});
+
+describe('Stop hook', () => {
+  test('no changed UI files: silent and no scan', async () => {
+    const dir = project();
+    let scanned = false;
+    const r = await guard.onStop({}, deps(dir, { changed: [], scan: async () => ((scanned = true), null) }));
+    expect(r.output).toBeNull();
+    expect(scanned).toBe(false);
+  });
+
+  test('no known URL: one hint, then silence', async () => {
+    const dir = project(false);
+    const first = await guard.onStop({}, deps(dir, { changed: ['app/page.tsx'] }));
+    expect(first.output.systemMessage).toMatch(/guard is idle/);
+    const second = await guard.onStop({}, deps(dir, { changed: ['app/page.tsx'], state: first.state }));
+    expect(second.output).toBeNull();
+  });
+
+  test('server down: silent', async () => {
+    const r = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], reachable: async () => false }));
+    expect(r.output).toBeNull();
+  });
+
+  test('AE6: changes without new issues are silent', async () => {
+    const pre = issue({ fingerprint: 'old' });
+    const r = await guard.onStop(
+      {},
+      deps(project(), {
+        changed: ['app/page.tsx'],
+        state: { startedAt: T0, blocks: 0, baseline: { '/': [guard.toRef(pre)] }, routes: ['/'] },
+        scan: async () => ({ routes: [{ route: '/' }], issues: [pre, issue({ fingerprint: 'n', severity: 'info' })] }),
+      }),
+    );
+    expect(r.output).toBeNull();
+    expect(r.state.lastCheckAt).toBe(T0 + 60_000);
+  });
+
+  test('a new error blocks with the issue, range and source', async () => {
+    const r = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], scan: async () => ({ routes: [{ route: '/' }], issues: [issue()] }) }));
+    expect(r.output.decision).toBe('block');
+    expect(r.output.reason).toContain('page-overflow on / at 320–412px');
+    expect(r.output.reason).toContain('likely app/page.tsx:3');
+    expect(r.output.reason).toContain('id fp1');
+    expect(r.state.blocks).toBe(1);
+  });
+
+  test('accepted or baselined issues never block', async () => {
+    const r = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], known: [guard.toRef(issue())], scan: async () => ({ issues: [issue()] }) }));
+    expect(r.output).toBeNull();
+  });
+
+  test('without a route baseline, only issues sourced in edited files count', async () => {
+    const elsewhere = issue({ fingerprint: 'x', source: [{ via: 'search', file: 'components/Old.tsx' }] });
+    const state = { startedAt: T0, blocks: 0, baseline: {}, routes: [] };
+    const r = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], state, scan: async () => ({ issues: [elsewhere] }) }));
+    expect(r.output).toBeNull();
+    const r2 = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], state, scan: async () => ({ issues: [elsewhere, issue()] }) }));
+    expect(r2.output.decision).toBe('block');
+  });
+
+  test('stop_hook_active with budget left still re-checks', async () => {
+    const r = await guard.onStop(
+      { stop_hook_active: true },
+      deps(project(), { changed: ['app/page.tsx'], state: { startedAt: T0, blocks: 1, baseline: { '/': [] } }, scan: async () => ({ issues: [issue()] }) }),
+    );
+    expect(r.output.decision).toBe('block');
+    expect(r.state.blocks).toBe(2);
+  });
+
+  test('AE7: after two blocks the stop is allowed once with a note, then silently', async () => {
+    const first = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], state: { startedAt: T0, blocks: 2 } }));
+    expect(first.output.systemMessage).toMatch(/stopped re-checking after 2 blocks/);
+    const second = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], state: first.state }));
+    expect(second.output).toBeNull();
+  });
+});
+
+describe('hook process', () => {
+  test('exits 0 quickly with no state, no URL, no browser', () => {
+    const dir = project(false);
+    const started = Date.now();
+    const r = spawnSync(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), 'stop'], {
+      input: JSON.stringify({ session_id: 's1', cwd: dir, stop_hook_active: false }),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_PLUGIN_DATA: join(dir, '.data') },
+      encoding: 'utf8',
+    });
+    expect(r.status).toBe(0);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('end to end', () => {
+  test('blocks on a planted overflow in an edited page, then passes once fixed', async () => {
+    // @ts-ignore - plain ESM build script
+    const { buildCli } = await import('../scripts/build.mjs');
+    await buildCli();
+    const { serveDir } = await import('./helpers/server.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'sp-e2e-'));
+    const page = (width: string) =>
+      `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style></head><body><h1 class="promo-banner-title" style="width:${width};margin:0">Weekly specials</h1></body></html>`;
+    writeFileSync(join(dir, 'index.html'), page('100%'));
+    const server = await serveDir(dir);
+    writeFileSync(join(dir, 'stretchproof.config.json'), JSON.stringify({ baseUrl: server.url }));
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_PLUGIN_DATA: join(dir, '.data'), STRETCHPROOF_BIN: join(process.cwd(), 'dist/cli.js') };
+    // Async spawn: the fixture server lives in this process, so a blocking spawn would starve it.
+    const hook = (mode: string) =>
+      new Promise<{ status: number | null; stdout: string }>((resolve) => {
+        const child = spawn(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), mode], { env });
+        let stdout = '';
+        child.stdout.on('data', (d) => (stdout += d));
+        child.on('close', (status) => resolve({ status, stdout }));
+        child.stdin.end(JSON.stringify({ session_id: 'e2e', cwd: dir }));
+      });
+    try {
+      expect((await hook('session-start')).status).toBe(0);
+      await new Promise((r) => setTimeout(r, 20));
+      writeFileSync(join(dir, 'index.html'), page('560px'));
+      const blocked = await hook('stop');
+      expect(blocked.status).toBe(0);
+      const out = JSON.parse(blocked.stdout);
+      expect(out.decision).toBe('block');
+      expect(out.reason).toContain('page-overflow on /');
+      expect(out.reason).toContain('index.html');
+      await new Promise((r) => setTimeout(r, 20));
+      writeFileSync(join(dir, 'index.html'), page('100%'));
+      const passed = await hook('stop');
+      expect(passed.status).toBe(0);
+      expect(passed.stdout.trim()).toBe('');
+    } finally {
+      await server.close();
+    }
+  }, 180_000);
+});

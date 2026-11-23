@@ -17,14 +17,17 @@
     "noUncheckedIndexedAccess": false,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": false
   },
   "include": [
     "src",
     "test",
     "scripts",
     "bench",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "plugin/scripts"
   ],
   "exclude": [
     "test/fixtures"

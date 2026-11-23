@@ -1,0 +1,14 @@
+{
+  "name": "stretchproof",
+  "owner": { "name": "stretchproof contributors" },
+  "metadata": {
+    "description": "Responsive layout testing and fixing for Claude Code"
+  },
+  "plugins": [
+    {
+      "name": "stretchproof",
+      "source": "./plugin",
+      "description": "Sweep your site across every viewport width, measure the real DOM for layout breaks, and fix them at the source without breaking other widths."
+    }
+  ]
+}
