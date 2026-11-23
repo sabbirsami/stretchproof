@@ -9,6 +9,7 @@ import { diffResults, failing } from '../baseline/diff.ts';
 import { sameIssue, toRef } from '../baseline/match.ts';
 import { ALL_RULES, loadConfig, loadConfigReport } from '../config/load.ts';
 import { renderDoctor, runDoctor } from './doctor.ts';
+import { renderSetup, setup, SETUP_AGENTS, type Agent } from './setup.ts';
 // Plain ESM shared with the plugin guard, so both apply the same rule.
 import { isLocalUrl } from '../../plugin/scripts/local-url.mjs';
 import { enrich } from '../locate/enrich.ts';
@@ -50,6 +51,9 @@ Usage
   stretchproof scan [url]                  scan routes at every width (url defaults to config or last run)
   stretchproof routes [url]                list the routes a scan would cover
   stretchproof doctor [url]                check Node, Chromium, config, server and state (--format json)
+  stretchproof setup <agent>               install skills and hooks for cursor, copilot, gemini, opencode or
+                                           generic (.agents/skills); claude and codex print plugin commands.
+                                           --user, --no-guard, --remove, --dry-run, --force
   stretchproof diff <before.json> <after.json>
   stretchproof baseline [result.json]      accept current issues as the CI baseline (${BASELINE_FILE})
   stretchproof accept <id...> --reason ""   record issues left for a human (${ACCEPTED_FILE})
@@ -344,6 +348,33 @@ async function cmdDoctor(args: string[], io: Io): Promise<number> {
   return checks.some((c) => c.status === 'fail') ? 1 : 0;
 }
 
+function cmdSetup(args: string[], io: Io): number {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      project: { type: 'string' },
+      user: { type: 'boolean' },
+      'no-guard': { type: 'boolean' },
+      remove: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      force: { type: 'boolean' },
+    },
+  });
+  const agent = positionals[0] as Agent | undefined;
+  if (!agent || !SETUP_AGENTS.includes(agent)) throw new UsageError(`usage: stretchproof setup <${SETUP_AGENTS.join('|')}> [--user] [--no-guard] [--remove] [--dry-run] [--force]`);
+  const project = resolve(io.cwd, values.project ?? '.');
+  let result;
+  try {
+    result = setup({ project, agent, user: values.user, guard: !values['no-guard'], remove: values.remove, dryRun: values['dry-run'], force: values.force });
+  } catch (err) {
+    throw new UsageError((err as Error).message);
+  }
+  if (values['dry-run']) io.out('dry run: nothing was written');
+  io.out(renderSetup(result, project));
+  return 0;
+}
+
 async function cmdRoutes(args: string[], io: Io): Promise<number> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { 'max-routes': { type: 'string' }, project: { type: 'string' } } });
   const project = resolve(io.cwd, values.project ?? '.');
@@ -447,6 +478,8 @@ export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
         return await cmdRoutes(rest, io);
       case 'doctor':
         return await cmdDoctor(rest, io);
+      case 'setup':
+        return cmdSetup(rest, io);
       case 'diff':
         return cmdDiff(rest, io);
       case 'baseline':
