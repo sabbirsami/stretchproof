@@ -66,3 +66,12 @@ describe('plugin manifests', () => {
     for (const s of ['scan', 'fix']) expect(existsSync(`plugin/skills/${s}/SKILL.md`)).toBe(true);
   });
 });
+
+describe('versions', () => {
+  test('every shipped version agrees (scripts/check-versions.mjs)', async () => {
+    // @ts-ignore - plain ESM script
+    const { checkVersions } = await import('../scripts/check-versions.mjs');
+    expect(checkVersions().problems).toEqual([]);
+    expect(checkVersions('v9.9.9').problems).toEqual([`tag v9.9.9 does not match package version v${pkg.version}`]);
+  });
+});

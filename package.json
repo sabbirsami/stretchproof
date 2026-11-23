@@ -30,8 +30,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node scripts/build.mjs && node bench/run.mjs",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build",
-    "skills": "node scripts/sync-skills.mjs"
+    "prepublishOnly": "npm run check:versions && npm run typecheck && npm test && npm run build",
+    "skills": "node scripts/sync-skills.mjs",
+    "check:versions": "node scripts/check-versions.mjs",
+    "check:package": "node scripts/check-package.mjs"
   },
   "dependencies": {
     "playwright": "^1.65.1"
