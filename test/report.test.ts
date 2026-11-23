@@ -1,0 +1,98 @@
+import { describe, expect, test } from 'vitest';
+import { renderAgent } from '../src/report/agent.ts';
+import { renderHtml } from '../src/report/html.ts';
+import { renderMarkdown } from '../src/report/markdown.ts';
+import { renderTerminal } from '../src/report/terminal.ts';
+import type { Issue, ScanResult } from '../src/types.ts';
+
+const issue = (over: Partial<Issue> = {}): Issue => ({
+  fingerprint: 'abc123def456',
+  groupKey: 'g1',
+  rule: 'page-overflow',
+  severity: 'error',
+  route: '/',
+  message: '<h1> extends 37px past the 360px viewport',
+  selector: 'header > h1.hero-title',
+  structural: 'header>h11',
+  domPath: 'html > body > header > h1',
+  tag: 'h1',
+  classes: ['hero-title'],
+  text: 'Fresh produce',
+  ranges: [[320, 412]],
+  widths: [320, 360, 412],
+  worstWidth: 320,
+  evidence: { overflowPx: 37, viewportWidth: 360 },
+  hints: ['white-space: nowrap keeps text on one line'],
+  source: [{ via: 'search', file: 'app/page.tsx', line: 8, score: 9 }],
+  breakpoint: 'below sm',
+  ...over,
+});
+
+const result = (issues: Issue[]): ScanResult => ({
+  schemaVersion: 1,
+  tool: { name: 'stretchproof', version: '0.1.0' },
+  baseUrl: 'http://localhost:3000',
+  preset: 'standard',
+  range: [320, 1920],
+  touchThreshold: 1024,
+  startedAt: '2026-11-23T10:00:00.000Z',
+  durationMs: 1234,
+  routes: [{ route: '/', url: 'http://localhost:3000/', widths: [320], flips: [], durationMs: 1 }],
+  issues,
+  summary: {
+    error: issues.filter((i) => i.severity === 'error').length,
+    warn: issues.filter((i) => i.severity === 'warn').length,
+    info: issues.filter((i) => i.severity === 'info').length,
+    routes: 2,
+    widths: 60,
+  },
+});
+
+const shared = [issue(), issue({ route: '/about', fingerprint: 'zzz999' }), issue({ rule: 'target-size', severity: 'info', groupKey: 'g2' })];
+
+describe('agent format', () => {
+  test('one line per group with id, range, selector, evidence, source, hint', () => {
+    const out = renderAgent(result(shared));
+    const lines = out.split('\n');
+    expect(lines[0]).toMatch(/^# stretchproof 2 error, 0 warn \(1 info hidden\)/);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('E page-overflow id=abc123def456 route=/(+1)');
+    expect(lines[1]).toContain('w=320–412px(below sm)');
+    expect(lines[1]).toContain('ev=overflowPx:37');
+    expect(lines[1]).toContain('src="app/page.tsx:8"');
+  });
+
+  test('caps groups and says how many were cut', () => {
+    const many = Array.from({ length: 5 }, (_, n) => issue({ groupKey: `k${n}`, fingerprint: `f${n}` }));
+    expect(renderAgent(result(many), { limit: 2 })).toContain('… 3 more groups');
+  });
+});
+
+describe('markdown', () => {
+  test('groups by severity and states the width count', () => {
+    const md = renderMarkdown(result(shared));
+    expect(md).toContain('at **60** widths (320–1920px)');
+    expect(md).toContain('## Errors');
+    expect(md).toContain('`/`, `/about`');
+    expect(md).not.toContain('## Notes');
+  });
+});
+
+describe('html', () => {
+  test('self-contained: no external URLs besides the scanned site', () => {
+    const html = renderHtml(result(shared));
+    const urls = [...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map((m) => m[1]);
+    expect(urls).toEqual([]);
+    expect(html).toContain('&lt;h1&gt; extends 37px');
+  });
+});
+
+describe('empty results', () => {
+  test('every format says the page passed', () => {
+    const r = result([]);
+    expect(renderTerminal(r, { color: false })).toContain('No layout problems found');
+    expect(renderAgent(r)).toContain('OK no issues');
+    expect(renderMarkdown(r)).toContain('No layout problems found');
+    expect(renderHtml(r)).toContain('No layout problems found');
+  });
+});

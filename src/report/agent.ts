@@ -1,0 +1,40 @@
+import type { ScanResult, Severity } from '../types.ts';
+import { groupIssues, rangeText, sourceText } from './group.ts';
+
+const q = (s: string, max = 90) => JSON.stringify(s.length > max ? `${s.slice(0, max)}…` : s);
+
+/** One compact line per issue group, for coding agents with limited context. */
+export function renderAgent(r: ScanResult, opts: { min?: Severity; limit?: number } = {}): string {
+  const min = opts.min ?? 'warn';
+  const limit = opts.limit ?? 40;
+  const groups = groupIssues(r.issues, min);
+  const out: string[] = [];
+  const hidden = min === 'info' ? '' : ` (${r.summary.info} info hidden)`;
+  out.push(`# stretchproof ${r.summary.error} error, ${r.summary.warn} warn${hidden} · ${r.summary.routes} routes · ${r.summary.widths} widths · ${r.baseUrl}`);
+  for (const route of r.routes) if (route.error) out.push(`! route ${route.route} failed: ${route.error}`);
+  for (const g of groups.slice(0, limit)) {
+    const i = g.issue;
+    const routes = g.routes.length > 1 ? `${g.routes[0]}(+${g.routes.length - 1})` : i.route;
+    const ev = Object.entries(i.evidence)
+      .filter(([k]) => k !== 'viewportWidth')
+      .slice(0, 3)
+      .map(([k, v]) => `${k}:${v}`)
+      .join(',');
+    const parts = [
+      i.severity[0].toUpperCase(),
+      i.rule,
+      `id=${i.fingerprint}`,
+      `route=${routes}`,
+      `w=${rangeText(i.ranges)}${i.breakpoint ? `(${i.breakpoint})` : ''}`,
+      `sel=${q(i.selector, 70)}`,
+      ev && `ev=${ev}`,
+      sourceText(i) && `src=${q(sourceText(i), 70)}`,
+      i.hints[0] && `hint=${q(i.hints[0], 80)}`,
+      `msg=${q(i.message)}`,
+    ].filter(Boolean);
+    out.push(parts.join(' '));
+  }
+  if (groups.length > limit) out.push(`… ${groups.length - limit} more groups (use --format json for all)`);
+  if (!groups.length) out.push('OK no issues at or above ' + min);
+  return out.join('\n');
+}
