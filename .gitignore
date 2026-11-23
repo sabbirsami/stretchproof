@@ -6,3 +6,5 @@
 .DS_Store
 test-results/
 bench/results/
+.claude/settings.local.json
+.claude/plugin-router.json
