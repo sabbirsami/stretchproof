@@ -22,6 +22,23 @@ describe('inputs', () => {
   test('cursor sends conversation id and workspace roots', () => {
     expect(normalizeInput('cursor', { conversation_id: 'k', workspace_roots: ['/w'] }, {}, '/x')).toEqual({ sessionId: 'k', projectDir: '/w' });
   });
+  test('cursor sessionStart and stop map to the same session', () => {
+    // sessionStart carries its own session_id plus the common conversation_id; stop has only conversation_id.
+    const start = normalizeInput('cursor', { session_id: 'sess-1', conversation_id: 'conv-1', workspace_roots: ['/w'] }, {}, '/x');
+    const stop = normalizeInput('cursor', { conversation_id: 'conv-1', status: 'completed', loop_count: 0, workspace_roots: ['/w'] }, {}, '/x');
+    expect(start.sessionId).toBe(stop.sessionId);
+  });
+  test('cursor prefers CURSOR_PROJECT_DIR', () => {
+    expect(normalizeInput('cursor', { conversation_id: 'k', workspace_roots: ['/w'] }, { CURSOR_PROJECT_DIR: '/root' }, '/x').projectDir).toBe('/root');
+  });
+  test('copilot sessionStart and agentStop map to the same session', () => {
+    const start = normalizeInput('copilot', { sessionId: 'c1', cwd: '/p', source: 'startup' }, {}, '/x');
+    const stop = normalizeInput('copilot', { sessionId: 'c1', cwd: '/p', stopReason: 'end_turn', stop_hook_active: false }, {}, '/x');
+    expect(start).toEqual(stop);
+  });
+  test('gemini reads session_id from the common hook input', () => {
+    expect(normalizeInput('gemini', { session_id: 'g2', hook_event_name: 'AfterAgent' }, { GEMINI_PROJECT_DIR: '/g' }, '/x')).toEqual({ sessionId: 'g2', projectDir: '/g' });
+  });
   test('gemini uses its env vars', () => {
     expect(normalizeInput('gemini', {}, { GEMINI_PROJECT_DIR: '/g', GEMINI_SESSION_ID: 'g1' }, '/x')).toEqual({ sessionId: 'g1', projectDir: '/g' });
   });

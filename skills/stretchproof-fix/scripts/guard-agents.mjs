@@ -20,13 +20,26 @@ export function parseArgs(argv) {
 }
 
 /**
- * Session id and project root from each platform's hook input.
- * Claude/Codex: session_id, cwd. Copilot agentStop: sessionId, cwd. Cursor: conversation_id, workspace_roots.
- * Gemini: GEMINI_SESSION_ID, GEMINI_PROJECT_DIR. Claude (and Gemini, as an alias) set CLAUDE_PROJECT_DIR.
+ * Session id and project root from each platform's hook input (hook docs, checked 2026-11-23).
+ * - Claude, Codex: session_id, cwd; Claude also sets CLAUDE_PROJECT_DIR.
+ * - Cursor: every hook carries conversation_id and workspace_roots, but only sessionStart has
+ *   session_id, so conversation_id is the id both hooks share. CURSOR_PROJECT_DIR is the root.
+ * - Copilot: sessionId and cwd (camelCase) on sessionStart and agentStop.
+ * - Gemini: session_id and cwd in the common input; GEMINI_PROJECT_DIR is the root.
  */
 export function normalizeInput(agent, input, env, cwd) {
-  const sessionId = input.session_id ?? input.sessionId ?? input.conversation_id ?? env.GEMINI_SESSION_ID ?? 'default';
-  const projectDir = env.CLAUDE_PROJECT_DIR || env.GEMINI_PROJECT_DIR || input.cwd || input.workspace_roots?.[0] || cwd;
+  const ids =
+    agent === 'cursor' ? [input.conversation_id, input.session_id]
+    : agent === 'copilot' ? [input.sessionId, input.session_id]
+    : [input.session_id, input.sessionId, input.conversation_id];
+  const sessionId = ids.find(Boolean) ?? env.GEMINI_SESSION_ID ?? 'default';
+  const projectDir =
+    env.CLAUDE_PROJECT_DIR ||
+    (agent === 'cursor' ? env.CURSOR_PROJECT_DIR : '') ||
+    (agent === 'gemini' ? env.GEMINI_PROJECT_DIR : '') ||
+    input.cwd ||
+    input.workspace_roots?.[0] ||
+    cwd;
   return { sessionId: String(sessionId), projectDir };
 }
 
