@@ -1,7 +1,7 @@
 // Guard logic shared by the SessionStart and Stop hooks. Plain Node, no dependencies:
 // the early-exit path must stay well under a second.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 
 export const MAX_BLOCKS = 2;
@@ -236,8 +236,4 @@ export async function onSessionStart(deps) {
 export function readKnown(projectDir) {
   const refs = (f) => readJson(join(projectDir, f), { entries: [] }).entries ?? [];
   return [...refs('stretchproof.baseline.json'), ...refs('stretchproof.accepted.json')];
-}
-
-export function exists(p) {
-  return existsSync(p);
 }
