@@ -30,8 +30,8 @@ That is the normal state: it only speaks when your edits introduced a new warnin
 - **The server is not local.** The guard checks only `localhost`, `*.localhost`, loopback and private-network addresses. To allow another host, set `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment.
 - **No UI file changed.** Only `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.css`, `.scss`, `.sass`, `.less` and `.mdx` edits trigger a check.
 - **The CLI cannot be found without downloading.** The guard never downloads anything. Install stretchproof as a project dependency (`npm install --save-dev stretchproof`) or globally.
-- **The CLI version does not match.** The guard skips a CLI outside `^0.1`. Check with `node .agents/skills/stretchproof-fix/scripts/sp.mjs --which`.
-- **It already blocked twice this session.** After two blocks it lets the turn end and says so once.
+- **The CLI version does not match.** The guard skips a CLI outside `^0.1` (a `STRETCHPROOF_BIN` path is used without a version check). Check with `node .agents/skills/stretchproof-fix/scripts/sp.mjs --which`.
+- **It already blocked twice this session.** After two blocks it lets the turn end. Claude Code, Codex and Gemini CLI show a note once; Cursor and Copilot show nothing.
 - **The agent has not allowed the hook yet.**
   - Codex: review and trust the hooks with `/hooks`.
   - Gemini CLI: trust the folder, then approve the new project hooks.
@@ -46,7 +46,7 @@ Run the resolver directly. The path depends on where the skill is installed:
 node .agents/skills/stretchproof-fix/scripts/sp.mjs --which
 ```
 
-It prints where the CLI came from: `STRETCHPROOF_BIN`, `project`, `path` or `npx`. It also prints the version and whether that version is compatible. `npx` means no local or global install was found. Before stretchproof is published to npm, that fallback cannot work: see "Installing from a local checkout" in [INSTALLATION.md](INSTALLATION.md).
+It prints where the CLI came from: `STRETCHPROOF_BIN`, `project`, `path`, `npx` or `npx-cache` (the guard's mode, which only uses a copy npx already downloaded). It also prints the version and whether that version is compatible. `npx` means no local or global install was found. Before stretchproof is published to npm, that fallback cannot work: see "Installing from a local checkout" in [INSTALLATION.md](INSTALLATION.md).
 
 ## The agent does not show the skills
 
@@ -60,7 +60,7 @@ It prints where the CLI came from: `STRETCHPROOF_BIN`, `project`, `path` or `npx
 
 ## `setup` skipped a file
 
-`exists and was not installed by stretchproof (use --force)`: a skill or command with a stretchproof name already exists, and stretchproof did not write it. Keep yours, or pass `--force` to replace it.
+`exists and was not installed by stretchproof (use --force)`: a skill or command with a stretchproof name, or `.github/hooks/stretchproof.json`, already exists, and stretchproof did not write it. Keep yours, or pass `--force` to replace it.
 
 ## Results differ between machines or runs
 

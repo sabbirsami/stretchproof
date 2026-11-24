@@ -13,7 +13,7 @@ updates:
       prefix-development: deps-dev
     groups:
       playwright:
-        patterns: ['playwright', 'playwright-core', '@playwright/*']
+        patterns: ['playwright']
       dev-tooling:
         dependency-type: development
         patterns: ['typescript', 'vitest', 'esbuild', '@types/*']

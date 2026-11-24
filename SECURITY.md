@@ -67,7 +67,7 @@ What stretchproof does on your machine, so you can judge the risk.
 | Baseline and accepted lists | `stretchproof.baseline.json`, `stretchproof.accepted.json` (when you run `baseline` or `accept`) |
 | File copies for rollback | `.stretchproof/checkpoints/` |
 | Agent integration files | Only the paths listed in [INSTALLATION.md](docs/INSTALLATION.md#what-setup-writes), or `~/.agents/skills` with `--user` |
-| Guard session state | The agent's plugin data folder, or a per-user `stretchproof-guard-<uid>` folder (mode `0700`) in the system temp folder |
+| Guard session state | The agent's plugin data folder, or a per-user `stretchproof-guard-<uid>` folder (mode `0700`) in the system temp folder (`<uid>` is `user` on Windows) |
 
 Safeguards:
 

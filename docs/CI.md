@@ -4,7 +4,7 @@ Goal: fail a pull request only when it introduces a new layout break. Existing i
 
 ## 1. Generate the baseline in CI
 
-Fonts and text rendering differ between macOS, Windows and Linux, so a baseline made on a laptop can disagree with CI by a few pixels. Generate it on the same runner image CI uses. Run the workflow once with `--fail-on none`, download the `stretchproof` artifact, and commit `stretchproof.baseline.json`. Or run this on a Linux machine:
+Fonts and text rendering differ between macOS, Windows and Linux, so a baseline made on a laptop can disagree with CI by a few pixels. Generate it on the same runner image CI uses. Run the workflow once with `--fail-on none` and download the `stretchproof` artifact. It contains `result.json`; turn that into the baseline with `npx stretchproof baseline stretchproof-report/result.json` and commit `stretchproof.baseline.json`. Or run this on a Linux machine:
 
 ```bash
 npx stretchproof scan http://localhost:3000 --fail-on none

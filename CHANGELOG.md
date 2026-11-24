@@ -14,6 +14,7 @@ First public release.
 - One issue per root cause with its failing width range, Tailwind breakpoint names, culprit element, evidence, cause hint, likely source file and an annotated screenshot.
 - Terminal, agent, JSON, Markdown and self-contained HTML reports.
 - `baseline`, `accept`, `diff`, `scan --only` and `checkpoint save|restore|list|clear` for CI gates and verified fix loops.
+- `diff` reports a route that stopped loading as `BROKEN` (exit 1), and `scan --only` exits 2 instead of reporting `FIXED` when the issue's route no longer loads.
 - Route discovery from Next.js, SvelteKit and Astro file routes plus a same-origin crawl.
 - `doctor` checks Node, Chromium, config, server reachability and state files.
 - Config validation lists every invalid value.
@@ -41,10 +42,6 @@ First public release.
 - CodeQL for the code and the workflows, dependency review on pull requests, and weekly Dependabot updates.
 - A tag-triggered release workflow that verifies the release and creates a draft GitHub release; npm publishing is off until a maintainer enables trusted publishing.
 - Every GitHub Action is pinned to a commit SHA, and every workflow defaults to read-only permissions; a test enforces both.
-
-### Fixed during release preparation
-- `npm run build` built nothing on Windows, and the build, skill and version scripts did nothing when run from a symlinked checkout.
-- The test suite left temporary folders behind, and failed with dozens of errors instead of one clear instruction when Chromium was not installed.
 
 [Unreleased]: https://github.com/sabbirsami/stretchproof/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/sabbirsami/stretchproof/releases/tag/v0.1.0

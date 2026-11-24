@@ -1,6 +1,9 @@
 {
   "name": "stretchproof",
-  "owner": { "name": "stretchproof contributors" },
+  "owner": {
+    "name": "sabbirsami",
+    "url": "https://github.com/sabbirsami"
+  },
   "metadata": {
     "description": "Responsive layout testing and fixing for Claude Code"
   },

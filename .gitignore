@@ -8,3 +8,8 @@ test-results/
 bench/results/
 .claude/settings.local.json
 .claude/plugin-router.json
+*.tgz
+stretchproof-report/
+.env
+.env.*
+playwright/.auth/

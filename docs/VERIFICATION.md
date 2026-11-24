@@ -62,8 +62,9 @@ Reset the project (`git checkout -- . && git clean -fd -e node_modules`) before 
 ### 5. Guard: session baseline
 
 - [ ] **5a.** Start a **new** session in `~/sp-live-check`. Within about 30 seconds, the guard's state file for this session exists and contains a baseline for `/` and `/pricing.html`. Where to look:
-  - Claude Code, Codex: the plugin data folder the agent provides (`CLAUDE_PLUGIN_DATA`/`PLUGIN_DATA`), under a file named after the session.
-  - Cursor, Copilot, Gemini CLI: `<temp dir>/stretchproof-guard-<uid>/<agent>/`, where the temp dir is `$TMPDIR` on macOS, `/tmp` on Linux and `%TEMP%` on Windows.
+  - Claude Code, Codex: the plugin data folder the agent provides (`CLAUDE_PLUGIN_DATA`/`PLUGIN_DATA`), in `sessions/<session id>.json`.
+  - Cursor, Copilot, Gemini CLI: `<temp dir>/stretchproof-guard-<uid>/<agent>/sessions/<session id>.json`, where the temp dir is `$TMPDIR` on macOS, `/tmp` on Linux and `%TEMP%` on Windows, and `<uid>` is your numeric user id (the word `user` on Windows).
+  - Codex without a plugin data folder: the same path with `claude` as the agent (it shares Claude Code's hook file).
 
 ### 6. Guard: blocks on a new problem, and only that problem
 
@@ -79,7 +80,7 @@ Reset the project (`git checkout -- . && git clean -fd -e node_modules`) before 
 
 ### 8. Guard: gives up after two blocks
 
-- [ ] **8a.** Optional. In one session, ask for three separate edits that each add a `nowrap` paragraph, telling the agent each time not to fix anything. Expected: at most two blocks, then a note that the guard stopped re-checking for this session.
+- [ ] **8a.** Optional. In one session, ask for three separate edits that each add a `nowrap` paragraph, telling the agent each time not to fix anything. Expected: at most two blocks. Claude Code, Codex and Gemini CLI then show a note that the guard stopped re-checking; Cursor and Copilot show nothing.
 
 ### 9. Removal
 
@@ -100,6 +101,7 @@ Paths below assume the checkout is at `/path/to/stretchproof`. After publishing,
 
 - **Install:** `codex plugin marketplace add /path/to/stretchproof`, then `codex plugin add stretchproof@stretchproof`. Start `codex` in `~/sp-live-check`.
 - **Trust hooks:** run `/hooks`, review both stretchproof hooks and trust them. Untrusted hooks do not run, so check 5a fails until you do.
+- **Also record:** whether starting a session waits for the baseline scan (the hook asks to run asynchronously; Codex's support for that is unverified).
 - **Skills:** `/skills` lists `scan` and `fix` from the stretchproof plugin.
 - **Remove:** `codex plugin remove stretchproof@stretchproof`, then `codex plugin marketplace remove stretchproof`.
 

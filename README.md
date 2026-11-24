@@ -66,7 +66,7 @@ Most layouts look right at the two or three widths someone checked and break in 
 
 Thresholds and exceptions for each rule: [docs/rules.md](docs/rules.md).
 
-Each issue comes with the width range where it fails, Tailwind breakpoint names when the project uses Tailwind, the culprit element, measured evidence, a cause hint, the likely source file, and a screenshot with the culprit outlined and the screen edge marked.
+Each issue comes with the width range where it fails, Tailwind breakpoint names when the project uses Tailwind, the culprit element, measured evidence, a cause hint, the likely source file, and (for up to 20 warnings and errors per scan) a screenshot with the culprit outlined and the screen edge marked.
 
 ## Quick start
 
@@ -157,7 +157,7 @@ What stretchproof reads, writes, runs and sends over the network: [SECURITY.md](
 - **Any site Chromium can load:** static HTML, server-rendered or single-page apps, local or remote.
 - **Route discovery** from Next.js (`app/` and `pages/`), SvelteKit and Astro file routes, plus a same-origin crawl.
 - **Source hints** from React, Vue, Svelte and Astro dev metadata, or a search for the element's classes and text.
-- **Tailwind CSS v3 and v4** breakpoint names in ranges (`below md`, `sm to lg`, `xl and up`).
+- **Tailwind CSS v3 and v4** breakpoint names in ranges (`below md`, `sm to below lg`, `xl and up`).
 - **Presets:** `quick` (about 10 widths, used by the guard), `standard` (about 60, the default) and `deep` (an 8 px grid, about 210). See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#width-planning-and-presets).
 
 A config file is optional:

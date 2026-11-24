@@ -71,7 +71,7 @@ Commit these files so your team and CI get the same setup.
 | `--no-guard` | Install skills and commands only. On a project that already has the guard, removes its hooks. |
 | `--user` | Install skills to `~/.agents/skills` for every project on this machine. No hooks or commands. |
 | `--remove` | Remove what stretchproof installed and nothing else. |
-| `--force` | Overwrite a `stretchproof-*` skill or command file that stretchproof did not install. |
+| `--force` | Overwrite a `stretchproof-*` skill or command file, or `.github/hooks/stretchproof.json`, that stretchproof did not install. |
 | `--project <dir>` | Target another directory instead of the current one. |
 
 `setup` is safe to run on an existing project:
@@ -110,9 +110,9 @@ The skill scripts (`scripts/sp.mjs`) and the guard look for the CLI in this orde
 1. `STRETCHPROOF_BIN`, a path to `dist/cli.js`.
 2. The nearest `node_modules/stretchproof`, walking up from the project. This covers monorepos.
 3. A global install on `PATH`.
-4. `npx stretchproof@^0.1`. Skills download it on first use; the guard never downloads anything and stays silent instead.
+4. `npx stretchproof@^0.1`. Skills download it on first use. The guard never downloads anything: it uses a copy already in the npx cache, or stays silent.
 
-A local or global CLI runs through `node` directly, never through a shell. If the version it finds is outside `^0.1`, skills print a warning and the guard skips it. Run `node <skill-dir>/scripts/sp.mjs --which` to see what was found.
+A local or global CLI runs through `node` directly, never through a shell. If the version it finds is outside `^0.1`, skills print a warning and the guard skips it. A `STRETCHPROOF_BIN` path is trusted as given, without a version check. Run `node <skill-dir>/scripts/sp.mjs --which` to see what was found.
 
 ## Troubleshooting
 

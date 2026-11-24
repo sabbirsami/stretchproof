@@ -72,7 +72,7 @@ When the agent edited UI files during a turn, the guard re-checks the affected p
 
 - It compares against what it saw at the start of the session, and against your baseline and accepted lists.
 - Only issues your edits introduced go back to the agent, which then keeps working.
-- It blocks at most twice per session, then lets the turn end with a note.
+- It blocks at most twice per session, then lets the turn end. Claude Code, Codex and Gemini CLI show a note when that happens; Cursor and Copilot hooks have no channel for one, so the guard just stays quiet there.
 - It stays silent when no UI file changed, or when no local dev server is known.
 - It never downloads the CLI and never scans a non-local address. Redirects to other hosts are blocked too.
 - Turn it off with `STRETCHPROOF_GUARD=off` (see the Gemini note below), or run `setup <agent> --no-guard`, which installs or keeps the skills and removes the guard hooks.
@@ -90,7 +90,9 @@ The plugin contains the two skills and two hooks: `SessionStart` (asynchronous, 
 Codex reads the plugin's portable manifest (`plugin/plugin.json`, Agent Plugins 1.0.0) and the repository's `.agents/plugins/marketplace.json`. The hook file is the same one Claude Code uses.
 
 - Codex runs plugin hooks only after you review and trust them with `/hooks`. A plugin update that changes a hook script asks again.
-- Codex sets `CLAUDE_PLUGIN_ROOT` for plugin hooks, so the hook commands work unchanged.
+- Codex documents that it sets `CLAUDE_PLUGIN_ROOT` for plugin hooks, so the hook commands work unchanged. This is taken from Codex's documentation; no hook has run in a live Codex session yet.
+- The hook file is shared with Claude Code and passes no `--agent`, so the guard runs with its Claude-compatible adapter (the input and output fields are the same). Its session state goes to the plugin data folder Codex provides, or else to `<temp dir>/stretchproof-guard-<uid>/claude/`.
+- The session-start hook relies on `"async": true` so it does not delay the session. Whether Codex honours `async` is unverified; if it does not, starting a session can wait up to two minutes for the baseline scan.
 
 ### Cursor
 

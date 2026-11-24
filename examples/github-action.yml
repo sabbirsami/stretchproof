@@ -1,6 +1,7 @@
 # .github/workflows/stretchproof.yml: fail pull requests that introduce responsive layout breaks.
 # Assumes stretchproof is a devDependency (npm install --save-dev stretchproof) and that
-# `npm run start -- --port 3000` serves a production build. See docs/CI.md.
+# `npm run start -- --port 3000` serves a production build.
+# Guide: https://github.com/sabbirsami/stretchproof/blob/main/docs/CI.md
 # Actions are pinned to commit SHAs; Dependabot can keep them current.
 name: Responsive layout
 

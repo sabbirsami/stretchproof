@@ -28,7 +28,7 @@ If something is wrong with the setup, `npx stretchproof doctor http://localhost:
 
 ## Reading the output
 
-This is real output from the benchmark page in this repository (`bench/site/landing.html`):
+This is an excerpt of real output from the benchmark page in this repository (`bench/site/landing.html`); the full run lists seven issues:
 
 ```text
 stretchproof 0.1.0 · http://127.0.0.1:4877 · 1 route · 57 widths (320–1920px) · 6.3s
@@ -54,7 +54,7 @@ WARN  text-clipped  /landing.html  320–1920px
 Each block is one root cause:
 
 - **Severity and rule.** `ERROR` and `WARN` lines are printed by default; `info` is counted but hidden (`--min-severity info` shows it). Each rule is explained in [rules.md](rules.md).
-- **Route and width range.** `640–767px` is every tested width where the problem appeared. When the project uses Tailwind, the range is also named with its breakpoints, for example `below sm`, `sm to md` or `lg and up`.
+- **Route and width range.** `640–767px` is every tested width where the problem appeared. When the project uses Tailwind, the range is also named with its breakpoints, for example `below sm`, `sm to below md` or `lg and up`.
 - **Culprit.** A CSS selector for the element that causes the problem, followed by the measured evidence.
 - **`hint:`** The likely CSS cause.
 - **`source:`** When stretchproof can find it, the file and line that render the element (from framework dev metadata, or a search for its classes and text).
@@ -62,7 +62,7 @@ Each block is one root cause:
 
 The same element failing on several routes (a shared header, say) is reported once, as `3 routes (/, /about, /pricing)`. Several identical elements failing together (a repeated card) show `×N` after the rule. In the compact `--format agent` output, the same two cases appear as `route=/(+2)` and `xN`.
 
-Every run also writes `.stretchproof/last/`: `result.json`, `report.md`, a self-contained `report.html`, and a screenshot of each issue at its worst width, with the culprit outlined and the screen edge marked.
+Every full scan also writes `.stretchproof/last/` (not with `--no-save`, and not for `--only` re-checks): `result.json`, `report.md`, a self-contained `report.html`, and screenshots of up to 20 warnings and errors at their worst width, with the culprit outlined and the screen edge marked.
 
 ## Fixing issues with an AI agent
 
@@ -162,7 +162,7 @@ stretchproof diff <before.json> <after.json>
 stretchproof baseline [result.json]      accept current issues as the CI baseline
 stretchproof accept <id...> --reason ""  record issues left for a human
 stretchproof checkpoint save <id> <files...> | restore <id> | list | clear
-stretchproof --version | --help
+stretchproof --version | --help             (also -v, -h, help)
 ```
 
 `stretchproof <url>` is short for `stretchproof scan <url>`.
@@ -179,12 +179,12 @@ stretchproof --version | --help
 | `--format terminal\|agent\|json\|md\|html` | `terminal` | Output format on standard output. `agent` is one compact line per issue, for AI agents. |
 | `--out <dir>` | none | Also write `result.json`, `report.md`, `report.html` and screenshots to this folder. |
 | `--fail-on error\|warn\|info\|none` | `error` | Lowest severity that makes the scan exit 1. |
-| `--min-severity error\|warn\|info` | `warn` | Lowest severity to print. |
+| `--min-severity error\|warn\|info` | `warn` | Lowest severity shown in the terminal, agent, Markdown and HTML reports (including those written to `.stretchproof/last/` and `--out`). JSON output always contains every issue. |
 | `--only <id>` | none | Re-check one issue from a previous result. Exit 0 when fixed. An id prefix is enough. |
 | `--from <result.json>` | `.stretchproof/last/result.json` | The result `--only` reads. |
 | `--rules a,b` | all | Run only these rules. |
 | `--ignore <selectors>` | none | Comma-separated selectors never reported, added to the config's `ignore`. |
-| `--storage-state <file>` | none | Playwright storage state for logged-in pages. |
+| `--storage-state <file>` | none | Playwright storage state for logged-in pages, relative to the project root (`--project`). |
 | `--reload` | off | Reload the page at every width instead of resizing it. Slower; for pages that only lay out on load. |
 | `--settle <ms>` | `60` | Extra wait after each resize. |
 | `--concurrency <n>` | `3` | Routes scanned in parallel. |
@@ -207,7 +207,7 @@ stretchproof --version | --help
 
 ### diff
 
-`stretchproof diff before.json after.json [--format json] [--min-severity s]` lists `FIXED`, `NEW` and `SAME` issues, and exits 1 when anything is new.
+`stretchproof diff before.json after.json [--format json] [--min-severity s]` lists `FIXED`, `NEW` and `SAME` issues at or above `--min-severity` (default `warn`), and `BROKEN` for a route that loaded in the first scan but failed in the second. It exits 1 when anything is new or broken. Issues on a route that failed in the first scan are not compared.
 
 ### baseline and accept
 
@@ -222,9 +222,9 @@ stretchproof --version | --help
 
 | Code | Meaning |
 |---|---|
-| `0` | Nothing at or above `--fail-on` outside the baseline and accepted list. `--only`: the issue is fixed. `diff`: nothing new. |
-| `1` | New issues at or above `--fail-on`. `--only`: still failing. `diff`: something new. `doctor`: a check failed. |
-| `2` | Usage error, invalid config, Chromium missing, or every route failed to load. |
+| `0` | Nothing at or above `--fail-on` outside the baseline and accepted list. `--only`: the issue is fixed. `diff`: nothing new or broken. |
+| `1` | New issues at or above `--fail-on`. `--only`: still failing. `diff`: something new, or a route broke. `doctor`: a check failed. |
+| `2` | Usage error, invalid config, Chromium missing, or every route failed to load. `--only`: the issue's route did not load, so nothing could be re-checked. |
 
 ## JSON output
 
@@ -252,3 +252,11 @@ stretchproof --version | --help
 ```
 
 `flips` are the breakpoint widths found in the page's CSS. `unreliableWidths` are widths where the page was zoomed or laid out wider than the viewport, so measurements there are less certain.
+
+Two commands print smaller JSON documents with `--format json`:
+
+```text
+scan --only <id>:  { id, fixed: boolean, issue: <the issue, or null>, error?: <set when the route did not load> }
+diff:              { fixed: [brief], new: [brief], unchanged: <count>, broken: [{ route, error }] }
+                   brief = { id, rule, severity, route, ranges, selector, message }
+```

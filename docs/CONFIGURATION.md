@@ -68,11 +68,11 @@ The file holds session cookies. Keep it out of git, and remember that screenshot
 
 ## Width planning and presets
 
-Every preset tests `minWidth`, `maxWidth`, and both sides of every width breakpoint declared by the page's own CSS. For a rule like `@media (max-width: 768px)`, that means 768 and 769 px. For `@media (min-width: 768px)`, it means 767 and 768 px. Tailwind v4's range syntax (`@media (width >= 48rem)`) is understood too. On top of that:
+Every preset tests `minWidth`, `maxWidth`, both sides of the touch threshold (1023 and 1024 px by default), and both sides of every width breakpoint declared by the page's own CSS. For a rule like `@media (max-width: 768px)`, that means 768 and 769 px. For `@media (min-width: 768px)`, it means 767 and 768 px. Tailwind v4's range syntax (`@media (width >= 48rem)`) is understood too. On top of that:
 
 | Preset | Adds | Typical widths per route | Use for |
 |---|---|---|---|
-| `quick` | 320, 375, 768, 1280 | 5 to 15 | The guard, fast pull-request checks |
+| `quick` | 320, 375, 768, 1280 | 7 to 15 | The guard, fast pull-request checks |
 | `standard` | common device widths and a 40 px grid | 55 to 65 | Everyday scans and CI |
 | `deep` | common device widths and an 8 px grid | about 210 | A thorough audit before a launch |
 
@@ -113,8 +113,10 @@ Agents set their own variables for hooks (`CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_D
 | `stretchproof.config.json` | you | yes | The options above. |
 | `stretchproof.baseline.json` | `stretchproof baseline` | yes | Issues that existed when the baseline was taken. CI and the guard ignore them. |
 | `stretchproof.accepted.json` | `stretchproof accept` | yes | Issues a person decided to keep, each with a reason and date. |
-| `.stretchproof/` | every scan | no (it ignores itself) | `state.json` (last URL and routes), `last/` (result.json, report.md, report.html, screenshots), `checkpoints/` (file copies made by the fix skill). |
+| `.stretchproof/` | every scan except `--no-save`, and `checkpoint save` | no (it ignores itself) | `state.json` (last URL and routes), `last/` (result.json, report.md, report.html, screenshots), `checkpoints/` (file copies made by the fix skill). |
 | `--out <dir>` | `scan --out` | your choice | The same reports and screenshots as `.stretchproof/last/`, for CI artifacts or a client. |
 | Agent integration files | `stretchproof setup <agent>` | yes | See [INSTALLATION.md](INSTALLATION.md#what-setup-writes). |
 
-`.stretchproof/` contains a `.gitignore` with `*`, so it stays out of git even if your own `.gitignore` does not mention it.
+Whichever command creates `.stretchproof/` first also writes a `.gitignore` with `*` inside it, so the folder stays out of git even if your own `.gitignore` does not mention it.
+
+Command-line numbers (`--min`, `--max`, `--touch`, `--concurrency`, `--settle`) are only checked to be non-negative numbers; the stricter rules in the table above apply to the config file.
