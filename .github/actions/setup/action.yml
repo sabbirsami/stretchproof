@@ -1,0 +1,48 @@
+# Shared job setup: Node with the npm cache, `npm ci`, and (optionally) Playwright Chromium cached
+# per OS, architecture and Playwright version. Used by every workflow so the steps live in one place.
+name: Set up stretchproof
+description: Node, npm dependencies and Playwright Chromium, with caching.
+inputs:
+  node-version:
+    description: Node.js version.
+    default: '22'
+  chromium:
+    description: Install Playwright Chromium ('true' or 'false').
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci --no-audit --no-fund
+
+    - name: Locate the Playwright browser cache
+      id: pw
+      if: inputs.chromium == 'true'
+      shell: bash
+      run: |
+        echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >> "$GITHUB_ENV"
+        echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Playwright Chromium
+      id: pw-cache
+      if: inputs.chromium == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ms-playwright
+        key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+
+    - name: Install Playwright Chromium
+      if: inputs.chromium == 'true' && steps.pw-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npx playwright install chromium --only-shell ${{ runner.os == 'Linux' && '--with-deps' || '' }}
+
+    - name: Install Chromium system libraries (cached browser)
+      if: inputs.chromium == 'true' && steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: npx playwright install-deps chromium

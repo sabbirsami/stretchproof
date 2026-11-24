@@ -1,27 +1,126 @@
+# Continuous integration for every push to main and every pull request.
+#   test     typecheck + the full test suite on Linux (Node 22, 24), macOS and Windows
+#   checks   generated skills, version consistency, benchmark recall, production dependency audit
+#   agents   official validators for the Claude Code plugin/marketplace and the Agent Skills
+#   package  clean-install check of the npm tarball, including the minimum supported Node (20)
+# Third-party actions are pinned to full commit SHAs (Dependabot keeps them current).
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    # Windows has not had a full run yet; its results are reported but do not fail the workflow.
+    # Remove `experimental` once it has been green for a few runs.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        # The dev toolchain (Vitest 5) needs Node ^22.12; Node 20 is covered by the package job.
+        node: ['22', '24']
+        experimental: [false]
+        include:
+          - { os: macos-latest, node: '22', experimental: false }
+          - { os: windows-latest, node: '22', experimental: true }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node }}
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
-      - run: node bench/run.mjs
-      - uses: actions/upload-artifact@v4
+
+  checks:
+    name: generated files, versions, benchmark, audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Generated skills are up to date
+        run: node scripts/sync-skills.mjs --check
+      - name: Versions agree across package, plugins, skills and changelog
+        run: npm run check:versions
+      - name: Benchmark (recall on planted bugs, zero findings on control pages)
+        run: npm run bench
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: bench
+          name: bench-results
           path: bench/results
+          if-no-files-found: ignore
+          retention-days: 14
+
+  agents:
+    name: agent integration manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Versions of the official validators. Bump deliberately; both run without an account.
+      CLAUDE_CODE_VERSION: 2.1.76
+      SKILLS_REF: git+https://github.com/agentskills/agentskills@83021e2be457a9b6679148719c1f6074f0ad975e#subdirectory=skills-ref
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Claude Code plugin and marketplace manifests
+        run: |
+          npx -y "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" plugin validate plugin
+          npx -y "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" plugin validate .
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - name: Agent Skills specification (skills-ref)
+        run: |
+          for dir in plugin/skills/scan plugin/skills/fix skills/stretchproof-scan skills/stretchproof-fix; do
+            uvx --from "$SKILLS_REF" skills-ref validate "$dir"
+          done
+      # The portable plugin manifest (Codex, Copilot CLI) is validated against the vendored
+      # Agent Plugins 1.0.0 JSON Schema in test/manifests.test.ts, which the test job runs.
+
+  package:
+    name: package (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Node 20 is the oldest runtime package.json accepts; this proves the built CLI runs there.
+          - { os: ubuntu-latest, node: '20', experimental: false }
+          - { os: ubuntu-latest, node: '24', experimental: false }
+          - { os: windows-latest, node: '22', experimental: true }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Build, pack, and install the tarball into fresh, existing and global projects
+        run: npm run check:package

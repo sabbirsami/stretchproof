@@ -1,0 +1,92 @@
+# Release pipeline, started only by pushing a version tag (v0.1.0, v0.2.0, …). See RELEASING.md.
+#   verify          versions match the tag, the changelog section is dated, full tests, clean-install
+#                   package check, then pack the tarball and extract the release notes
+#   github-release  creates a DRAFT GitHub release with that tarball; a maintainer reviews and publishes it
+#   publish-npm     publishes the same verified tarball to npm with provenance. It is skipped unless the
+#                   repository variable NPM_PUBLISH is "true", and runs in the protected `npm` environment
+#                   using npm trusted publishing (OIDC), so no npm token is stored in the repository.
+# Nothing reaches npm or a public release page until a maintainer has configured and approved it.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Tag, package, plugins, skills and dated changelog agree
+        run: node scripts/check-versions.mjs "$GITHUB_REF_NAME"
+      - run: node scripts/sync-skills.mjs --check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run bench
+      - name: Clean-install package check
+        run: npm run check:package
+      - name: Pack and write release notes
+        run: |
+          mkdir -p release
+          npm pack --pack-destination release
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: 30
+
+  github-release:
+    name: draft GitHub release
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the draft release and upload the tarball
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" release/*.tgz --draft --verify-tag --title "$TAG" --notes-file release/notes.md
+
+  publish-npm:
+    name: publish to npm
+    needs: verify
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # Node 24 ships npm 11, which trusted publishing needs.
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Publish the verified tarball
+        run: npm publish release/*.tgz --provenance --access public

@@ -1,0 +1,32 @@
+# Weekly dependency updates. Grouped so related packages move together and the PR queue stays short.
+# GitHub Actions are pinned to commit SHAs; Dependabot updates the SHA and the version comment together.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+      prefix-development: deps-dev
+    groups:
+      playwright:
+        patterns: ['playwright', 'playwright-core', '@playwright/*']
+      dev-tooling:
+        dependency-type: development
+        patterns: ['typescript', 'vitest', 'esbuild', '@types/*']
+
+  - package-ecosystem: github-actions
+    # The workflows and the local composite action both reference pinned actions.
+    directories: ['/', '/.github/actions/*']
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
