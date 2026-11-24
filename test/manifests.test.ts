@@ -72,6 +72,9 @@ describe('versions', () => {
     // @ts-ignore - plain ESM script
     const { checkVersions } = await import('../scripts/check-versions.mjs');
     expect(checkVersions().problems).toEqual([]);
-    expect(checkVersions('v9.9.9').problems).toEqual([`tag v9.9.9 does not match package version v${pkg.version}`]);
+    expect(checkVersions('v9.9.9').problems).toContain(`tag v9.9.9 does not match package version v${pkg.version}`);
+    // Tagging needs a dated changelog heading; "unreleased" is only fine between releases.
+    const dated = /^## \[[^\]]+\] - \d{4}-\d{2}-\d{2}$/m.test(readFileSync('CHANGELOG.md', 'utf8').split('\n').find((l) => l.startsWith(`## [${pkg.version}]`)) ?? '');
+    expect(checkVersions(`v${pkg.version}`).problems.some((p: string) => p.includes('needs a release date'))).toBe(!dated);
   });
 });

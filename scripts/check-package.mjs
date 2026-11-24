@@ -79,6 +79,10 @@ mkdirSync(fresh);
 sh(npm, ['init', '-y'], fresh);
 r = installInto(fresh);
 if (check(r.status === 0, 'fresh project: npm install <tarball>', r.out)) {
+  // The project may resolve a newer Playwright than this repo's lockfile, so install its Chromium the
+  // way the docs tell users to (a no-op when that revision is already present).
+  r = sh(npx, ['--no-install', 'playwright', 'install', 'chromium', '--only-shell'], fresh);
+  check(r.status === 0, 'fresh project: npx playwright install chromium', r.out);
   r = sh(npx, ['--no-install', 'stretchproof', '--version'], fresh);
   check(r.stdout.trim() === pkg.version, `fresh project: npx stretchproof --version = ${pkg.version}`, r.out);
   r = sh(npx, ['--no-install', 'stretchproof', 'doctor', url, '--format', 'json'], fresh);

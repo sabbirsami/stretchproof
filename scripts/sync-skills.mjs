@@ -4,7 +4,7 @@
 //   - writes portable copies to skills/stretchproof-<name>/ (prefixed names, Agent Skills metadata),
 //     which ship in the npm package and are what `stretchproof setup` installs.
 // `--check` reports stale files instead of writing (CI and tests use it).
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -65,7 +65,8 @@ export async function syncSkills({ check = false } = {}) {
   return { stale };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Compare real paths: argv[1] keeps symlinks that import.meta.url resolves.
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   const check = process.argv.includes('--check');
   const { stale } = await syncSkills({ check });
   if (check && stale.length) {
