@@ -143,7 +143,7 @@ if (check(r.status === 0, 'global install into a temporary prefix', r.out)) {
   const bin = join(binDir, win ? 'stretchproof.cmd' : 'stretchproof');
   r = sh(bin, ['--version'], work);
   check(r.stdout.trim() === pkg.version, `global: stretchproof --version = ${pkg.version}`, r.out);
-  const empty = mkdtempSync(join(tmpdir(), 'sp-empty-'));
+  const empty = mkdtempSync(join(work, 'empty-'));
   r = sh(process.execPath, [join(root, 'plugin/scripts/sp.mjs'), '--which'], empty, { PATH: `${binDir}${delimiter}${process.env.PATH}`, CLAUDE_PROJECT_DIR: empty });
   check(/^path \S+ \S+ compatible/.test(r.stdout), 'global: the skill resolver finds the global install on PATH', r.out);
 }
