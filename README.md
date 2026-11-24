@@ -1,134 +1,231 @@
 # stretchproof
 
-**Stretch your site from 320px to 1920px and catch every responsive layout break, measured from the real DOM rather than eyeballed from screenshots. Then let Claude Code fix each one without breaking another width.**
+**Your website shouldn't break, however far you stretch it.**
 
-```
+stretchproof resizes your site from 320 to 1920 px, measures the real DOM at every width, and reports each responsive layout break once: where it happens, at which widths, which element causes it, and which file to fix. AI coding agents can then fix each break and prove the fix didn't break another width.
+
+[![CI](https://github.com/sabbirsami/stretchproof/actions/workflows/ci.yml/badge.svg)](https://github.com/sabbirsami/stretchproof/actions/workflows/ci.yml)
+[![Security](https://github.com/sabbirsami/stretchproof/actions/workflows/security.yml/badge.svg)](https://github.com/sabbirsami/stretchproof/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)](docs/INSTALLATION.md#requirements)
+<!-- After the first npm release: [![npm](https://img.shields.io/npm/v/stretchproof.svg)](https://www.npmjs.com/package/stretchproof) -->
+
+```text
 $ npx stretchproof scan http://localhost:3000
 
 ERROR page-overflow  /  320–412px (below sm)
   header > h1.hero-title — <h1> extends 37px past the 360px viewport
   hint: white-space: nowrap keeps text on one line
   source: app/page.tsx:8
+  id: 3f9c2a71d0be
 ```
 
-Most layouts look right at the two or three widths someone checked and break in between: a heading pushes the page sideways at 360px, a nav overflows only from 640 to 767px, a card's text gets cut off on a tablet. stretchproof resizes the page through ~60 widths, including both sides of every breakpoint your own CSS declares. At each width it measures geometry and computed styles in the DOM, so the same page always gives the same result.
+> [!IMPORTANT]
+> **Pre-release (0.1).** Not yet published to npm or a plugin marketplace; until then, [install from a checkout](docs/INSTALLATION.md#installing-from-a-local-checkout). The CLI is covered by tests, a benchmark and a clean-install package check. The agent integrations have been installed with each agent's own CLI (except Cursor), but **none has yet been verified in a live, logged-in agent session**. See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
 
-> Status: pre-release (0.1). The CLI and plugin work end to end. The npm package and plugin marketplace are not published yet.
+## Contents
+
+- [Why](#why)
+- [What it catches](#what-it-catches)
+- [Quick start](#quick-start)
+- [AI agents](#ai-agents)
+- [How fixes stay safe](#how-fixes-stay-safe)
+- [How it works](#how-it-works)
+- [Frameworks and breakpoints](#frameworks-and-breakpoints)
+- [Accuracy](#accuracy)
+- [Limitations](#limitations)
+- [Compared to other tools](#compared-to-other-tools)
+- [Documentation](#documentation)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+
+## Why
+
+Most layouts look right at the two or three widths someone checked and break in between. A heading pushes the page sideways at 360 px. A nav overflows only from 640 to 767 px. A card's text gets cut off on a tablet.
+
+- **Every width that matters.** About 60 widths per page, including both sides of every breakpoint your own CSS declares, so the 1 px gap between two media queries gets tested.
+- **Measured, not guessed.** Rules run inside the page against bounding boxes, text rectangles and computed styles. Screenshots are evidence for humans, never the detector.
+- **One issue per root cause.** Findings merge across widths, routes and repeated components, so a broken shared header is one issue, not forty.
+- **Deterministic.** The same build gives the same result, so the CLI can gate CI and an agent can prove a fix worked.
+- **No account, no AI required.** The engine is a local CLI built on Playwright. The agent integrations are thin layers over it.
 
 ## What it catches
 
 | Rule | Severity | What it means |
 |---|---|---|
 | `page-overflow` | error | The page scrolls sideways. Reports the element that causes it, not just the symptom. |
-| `content-cut-off` | error | Content is past the edge but `overflow-x: hidden` stops users scrolling to it. |
+| `content-cut-off` | error | Content is past the edge, but `overflow-x: hidden` stops users from scrolling to it. |
 | `offscreen-left` | error | Content starts left of the screen, where nobody can scroll. |
 | `text-overlap` | error | Text drawn on top of other text. |
 | `viewport-meta` | error / warn | Missing or fixed-width viewport tag; zoom blocked. |
 | `text-clipped` | warn | Text cut off by a box with hidden overflow (ellipsis and line clamp are info). |
-| `target-size` | warn | Tap targets under 24×24px without spacing (WCAG 2.5.8); under 44px on touch is info. |
+| `target-size` | warn | Tap targets under 24×24 px without spacing (WCAG 2.5.8); under 44 px on touch is info. |
 | `image-distortion` | warn | Images stretched or squashed away from their natural ratio. |
 | `fixed-coverage` | warn | A fixed banner or sheet covering 35–90% of a phone screen. |
-| `small-text` | warn | Paragraph text under 12px on phones. |
+| `small-text` | warn | Paragraph text under 12 px on phones. |
 
-Details, thresholds and exceptions: [docs/rules.md](docs/rules.md).
+Thresholds and exceptions for each rule: [docs/rules.md](docs/rules.md).
 
-Each issue is reported **once**, with the width range where it fails (`320–412px`), Tailwind breakpoint names when your project uses Tailwind (`below sm`), the culprit element, measured evidence, a cause hint, the likely source file, and a screenshot with the culprit outlined and the screen edge marked.
+Each issue comes with the width range where it fails, Tailwind breakpoint names when the project uses Tailwind, the culprit element, measured evidence, a cause hint, the likely source file, and a screenshot with the culprit outlined and the screen edge marked.
 
 ## Quick start
 
-### Claude Code plugin
+Requires Node.js 20 or newer (22+ recommended).
 
-```
-/plugin marketplace add sabbirsami/stretchproof
-/plugin install stretchproof@stretchproof
-```
-
-Then, in a web project with its dev server running (or not; the skill starts it):
-
-- `/stretchproof:fix`: find responsive bugs, fix them one root cause at a time, and prove each fix with a re-check and a full re-sweep. Fixes that break another width are reverted. Design-changing fixes (like swapping a nav for a menu button) are proposed, never applied silently.
-- `/stretchproof:scan`: read-only audit with a self-contained HTML report you can send to a client.
-- **Guard (automatic):** when Claude edits UI files in a turn, the pages those files render are checked at a few key widths before Claude finishes. Only *new* problems are sent back, at most twice per session. It stays silent when no dev server is known or nothing changed. Turn it off with `STRETCHPROOF_GUARD=off`.
-
-### CLI (no AI needed)
+### CLI
 
 ```bash
-npx playwright install chromium   # once
+npm install --save-dev stretchproof
+npx playwright install chromium          # once per machine
 npx stretchproof scan http://localhost:3000
 ```
 
-Routes come from `--routes`, your config, or discovery (Next.js, SvelteKit and Astro file routes plus a same-origin crawl, 10 by default).
-
 ```bash
-stretchproof scan [url]          # terminal report; --format agent|json|md|html; --out dir
-stretchproof scan --only <id>    # re-check one issue (exit 0 = fixed)
-stretchproof diff before.json after.json
-stretchproof baseline            # accept current issues for CI (stretchproof.baseline.json)
-stretchproof accept <id> --reason "pull quote bleeds by design"
-stretchproof checkpoint save <id> <files...> | restore <id>
+npx stretchproof scan --only <id>              # re-check one issue (exit 0 = fixed)
+npx stretchproof diff before.json after.json   # fixed / new / unchanged
+npx stretchproof baseline                      # record existing issues; CI fails only on new ones
+npx stretchproof accept <id> --reason "…"      # keep an intentional one, with a reason
+npx stretchproof scan --out report             # self-contained HTML + Markdown report
+npx stretchproof doctor                        # check Node, Chromium, config and server
 ```
 
-Exit codes: `0` nothing new at or above `--fail-on` (default `error`), `1` new issues, `2` usage or runtime error. Every run also writes `.stretchproof/last/` (result.json, report.md, report.html, screenshots).
+Routes come from `--routes`, the config file, or discovery (file-system routes plus a same-origin crawl, 10 pages by default). Exit code `0` means nothing new at or above `--fail-on` (default `error`), `1` means new issues, and `2` means a usage or runtime error. Full reference: [docs/USAGE.md](docs/USAGE.md).
 
-### Config
+### With an AI agent
 
-`stretchproof.config.json` in your project root (all optional):
+```bash
+# Claude Code
+claude plugin marketplace add sabbirsami/stretchproof
+claude plugin install stretchproof@stretchproof
+
+# Codex CLI
+codex plugin marketplace add sabbirsami/stretchproof
+codex plugin add stretchproof@stretchproof
+
+# Cursor, GitHub Copilot, Gemini CLI, OpenCode, any Agent Skills client
+npx stretchproof setup cursor        # or: copilot | gemini | opencode | generic
+```
+
+Then ask the agent to use the **fix** skill (`/stretchproof:fix` in Claude Code). It scans, fixes one root cause at a time, re-checks each fix, and reverts any fix that breaks another width. The **scan** skill gives a read-only audit with a report you can send to a client.
+
+## AI agents
+
+Every agent runs the same CLI and the same two skills. They differ only in how the skills are installed and whether a hook can run the automatic guard.
+
+| Agent | Integration | Automatic guard | Real install tested | Live session verified |
+|---|---|---|---|---|
+| Claude Code | Native plugin | Yes | ✓ | not yet |
+| Codex CLI | Native plugin | Yes, after `/hooks` trust | ✓ | not yet |
+| Cursor | Skills + hooks via `setup` | Yes | **not tested** | not yet |
+| GitHub Copilot | Skills + hooks via `setup` | Yes (CLI and cloud agent; VS Code in preview) | ✓ (CLI) | not yet |
+| Gemini CLI | Skills + hooks via `setup` | Yes, after trusting the folder | ✓ | not yet |
+| OpenCode | Skills + commands via `setup` | No | ✓ | — |
+| Other Agent Skills clients | Skills via `setup generic` | No | spec-validated | — |
+
+Details, caveats and the verification evidence for each agent: [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Install, update and removal commands: [docs/INSTALLATION.md](docs/INSTALLATION.md). The manual checklist for live verification: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+### The guard
+
+Where a platform supports it, the guard re-checks the pages your agent's edits affect, at a few key widths, before the agent finishes a turn. It reports only problems those edits introduced, compared with the start of the session and with your baseline. The agent then keeps working to fix them.
+
+- It runs only after UI files changed, and only against a local dev server.
+- It never downloads anything, and blocks at most twice per session.
+- Turn it off with `STRETCHPROOF_GUARD=off`, or with `setup <agent> --no-guard`.
+
+## How fixes stay safe
+
+The fix skill is the same text for every agent, so these rules cannot drift between them:
+
+- **One root cause at a time,** each with a checkpoint of the files it touches.
+- **Proof, not claims.** Each fix is confirmed with `scan --only <id>`, then the affected routes are re-scanned and diffed. A fix that breaks another width is restored from its checkpoint.
+- **Safe fixes only.** Wrapping, `min-width: 0`, fluid widths, `max-width: 100%` on media, scroll wrappers for tables, the viewport tag. Design-changing fixes (a nav becoming a menu button, reordered content, a new type scale) are proposed and recorded with `accept`, never applied silently.
+- **No hiding the symptom.** No `overflow-x: hidden` on the page, no hidden content, no text below 12 px.
+- **All-or-nothing restore.** Checkpoint restore validates every file first and refuses symlinks, paths outside the project, malformed manifests and missing file copies.
+
+What stretchproof reads, writes, runs and sends over the network: [SECURITY.md](SECURITY.md#security-model).
+
+## How it works
+
+1. **Breakpoints from your CSS.** The detector reads every `@media` width condition in the page's stylesheets, including Tailwind v4's range syntax (`@media (width >= 48rem)`), and tests both sides of each boundary. `max-width: 768px` adds 768 and 769 px; `min-width: 768px` adds 767 and 768 px.
+2. **Real mobile emulation.** Below 1024 px the page runs in a touch context with mobile viewport behaviour. A missing viewport tag is reported, then neutralised, so the other rules measure at the real phone width instead of a shrunken 980 px layout.
+3. **Deterministic settling.** Reduced motion, finished animations, lazy content scrolled into view, fonts and nearby images loaded, and page scale reset before every measurement. Three consecutive scans of the same build give identical JSON apart from timings.
+4. **Measured, not guessed.** Invisible elements, closed drawers, carousels and scroll containers are handled explicitly, so they do not produce false alarms.
+5. **Identity that survives a fix.** An issue's id comes from its rule, route and DOM structure, not its classes. Editing classes to fix it keeps the id, so `--only` and `diff` can tell "fixed" from "moved".
+
+## Frameworks and breakpoints
+
+- **Any site Chromium can load:** static HTML, server-rendered or single-page apps, local or remote.
+- **Route discovery** from Next.js (`app/` and `pages/`), SvelteKit and Astro file routes, plus a same-origin crawl.
+- **Source hints** from React, Vue, Svelte and Astro dev metadata, or a search for the element's classes and text.
+- **Tailwind CSS v3 and v4** breakpoint names in ranges (`below md`, `sm to lg`, `xl and up`).
+- **Presets:** `quick` (about 10 widths, used by the guard), `standard` (about 60, the default) and `deep` (an 8 px grid, about 210). See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#width-planning-and-presets).
+
+A config file is optional:
 
 ```json
 {
   "baseUrl": "http://localhost:3000",
   "routes": ["/", "/pricing", "/blog/hello-world"],
-  "preset": "standard",
-  "minWidth": 320,
-  "maxWidth": 1920,
-  "ignore": ["#intercom-container", ".third-party-widget"],
-  "disableRules": ["small-text"],
-  "failOn": "error",
-  "storageState": "playwright/.auth/user.json"
+  "ignore": ["#intercom-container"],
+  "failOn": "error"
 }
 ```
 
-Presets: `quick` (≈10 widths, used by the guard), `standard` (device widths, a 40px grid and every breakpoint pair, ≈60), `deep` (8px grid).
-
-### CI
-
-Fail pull requests only on *new* layout breaks. See [docs/CI.md](docs/CI.md) and [examples/github-action.yml](examples/github-action.yml).
-
-## How it works
-
-1. **Breakpoints from your CSS.** The detector reads every `@media` width condition from the page's stylesheets, including Tailwind v4's nested range syntax (`@media (width >= 48rem)`). For each one it adds the widths on both sides of the boundary, so the operator decides the sides: `max-width: 768px` adds 768/769, `min-width: 768px` adds 767/768.
-2. **Real mobile emulation.** Below 1024px the page runs in a touch context with mobile viewport behaviour. A missing viewport tag is reported, then neutralised so the other rules measure at the real phone width instead of a shrunken 980px layout.
-3. **Deterministic settling.** Reduced motion, finished animations, lazy content scrolled into view, fonts and nearby images loaded, page scale reset, before every measurement. Three consecutive scans of the same build give identical JSON apart from timings.
-4. **Measured, not guessed.** Rules run inside the page against bounding boxes, text rects and computed styles. Invisible elements, closed drawers, carousels and scroll containers are handled explicitly.
-5. **Identity that survives a fix.** An issue's id comes from its rule, route and DOM structure, not its classes. Editing classes to fix it keeps the id, so `--only` and `diff` can tell "fixed" from "moved".
+Every option: [docs/CONFIGURATION.md](docs/CONFIGURATION.md). CI setup with a committed baseline: [docs/CI.md](docs/CI.md).
 
 ## Accuracy
 
-- **Benchmark** (`npm run bench`): 19 bugs planted across 4 pages, plus 3 control pages built from patterns that commonly fool checkers (off-canvas drawers, carousels, scroll-wrapped tables, fade-in reveals, ellipsis, line clamp, slim fixed navs). Current result: **19/19 detected, 0 findings on control pages**. These bugs were written by the authors, so treat this as a regression suite, not proof. Real-world bug reports are the most useful contribution you can make.
-- **Real site**: on a production Next.js 16 + Tailwind v4 site (10 routes, 62 widths, ~1 minute against the dev server), the final run reported 2 warnings, both genuine WCAG 2.5.8 spacing failures, each with the right source component. That dogfooding removed three sources of noise: cookie banners counted as text overlap, cropped decorative wordmarks counted as clipped text, and one issue per link in a crowded list.
+- **Benchmark** (`npm run bench`): 19 bugs planted across 4 pages, plus 3 control pages built from patterns that commonly fool checkers (off-canvas drawers, carousels, scroll-wrapped tables, fade-in reveals, ellipsis, line clamp, slim fixed navs). Current result: **19/19 detected, 0 findings on control pages**. The authors wrote these bugs, so treat this as a regression suite, not proof. Real-world bug reports are the most useful contribution you can make.
+- **Real site:** on a production Next.js 16 + Tailwind v4 site (10 routes, 62 widths, about a minute against the dev server), the final run reported 2 warnings, both genuine WCAG 2.5.8 spacing failures, each with the right source component. That dogfooding removed three sources of noise: cookie banners counted as text overlap, cropped decorative wordmarks counted as clipped text, and one issue per link in a crowded list.
 
 ## Limitations
 
-- Chromium only for now. Safari-specific bugs (iOS `100vh`, WebKit flex quirks) are out of reach until WebKit support lands.
-- Headless Chromium hides classic scrollbars, so `100vw` overflow that only appears on Windows or Linux desktops is not detected.
-- Content that is still fully transparent after settling (some scroll-reveal libraries ignore reduced motion) is invisible to the rules that need visibility. It still counts for `page-overflow`.
-- Source hints are ranked guesses, from framework dev metadata or a class and text search. The fix skill confirms them before editing.
-- Fonts differ between operating systems, so generate CI baselines in CI.
+- **Chromium only for now.** Safari-specific bugs (iOS `100vh`, WebKit flex quirks) are out of reach until WebKit support lands.
+- **Hidden scrollbars.** Headless Chromium hides classic scrollbars, so `100vw` overflow that only appears on Windows or Linux desktops is not detected.
+- **Late-revealing content.** Content still fully transparent after settling (some scroll-reveal libraries ignore reduced motion) is invisible to the rules that need visibility. It still counts for `page-overflow`.
+- **Source hints are ranked guesses.** The fix skill confirms them before editing.
+- **Fonts differ between operating systems,** so generate CI baselines in CI.
+- **Agent integrations are pre-release.** See [AI agents](#ai-agents) for exactly what has been verified.
 
 ## Compared to other tools
 
 | | Detects | Fixes | Verifies other widths | Deterministic | Free |
 |---|---|---|---|---|---|
-| stretchproof | DOM measurement across ~60 widths incl. breakpoint pairs | yes, via Claude Code | re-sweep + diff + revert per fix | yes | yes |
+| stretchproof | DOM measurement across ~60 widths incl. breakpoint pairs | yes, via AI agents | re-sweep + diff + revert per fix | yes | yes |
 | Screenshot-judging agent skills | 3–4 fixed widths, by eye | some | compare screenshots | no | yes |
 | Pixel-diff services (Percy, Chromatic, Applitools) | changes vs a baseline | some (beta) | baseline only | yes | paid |
 | impeccable | design quality and AI-look patterns | yes | no width sweep | partly | yes |
 
 stretchproof answers "does the layout break?". [impeccable](https://github.com/pbakaus/impeccable) answers "does it look good?". They work well together.
 
+## Documentation
+
+| Guide | What it covers |
+|---|---|
+| [Installation](docs/INSTALLATION.md) | Requirements, the CLI, every agent, installing from a checkout |
+| [Usage](docs/USAGE.md) | Reading output, fixing by hand or with an agent, baselines, reports, command reference |
+| [Configuration](docs/CONFIGURATION.md) | Config file, presets, precedence, environment variables, files written |
+| [AI agents](docs/AI-AGENTS.md) | Integration levels, the guard, per-agent notes, verification status |
+| [Live verification](docs/VERIFICATION.md) | Manual checklist per agent and its results log |
+| [Rules](docs/rules.md) | What each rule measures, ignores and hints |
+| [CI](docs/CI.md) | Failing pull requests only on new layout breaks |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Chromium, servers, a silent guard, skills not showing |
+| [Architecture](docs/ARCHITECTURE.md) | How the engine and the integrations fit together |
+
+## Roadmap
+
+- Live verification of every agent integration ([checklist](docs/VERIFICATION.md)).
+- WebKit and Firefox.
+- A guard for OpenCode, and native plugins for Cursor and Gemini CLI.
+- SARIF output for code scanning.
+- An MCP server.
+- Text zoom and text spacing modes (WCAG 1.4.4 and 1.4.12).
+- Exact failure boundaries by binary search between tested widths.
+
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Adding a rule means one browser-side module, a failing and a passing fixture page, and an entry in [docs/rules.md](docs/rules.md).
+Bug reports with a minimal HTML page are the most valuable contribution: each one becomes a test fixture. See [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Questions go to [SUPPORT.md](SUPPORT.md); security issues to [SECURITY.md](SECURITY.md), never a public issue.
 
 ## License
 
-MIT
+[MIT](LICENSE)

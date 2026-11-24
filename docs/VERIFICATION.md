@@ -1,0 +1,150 @@
+# Live verification checklist
+
+Automated tests cover the CLI, the skills' structure, `setup`, and the guard's input and output for every agent's documented hook format. They cannot prove that a real, logged-in agent session loads the skills, runs the hooks, and acts on what the guard says. This checklist does that, one agent at a time, in about 15 minutes each.
+
+**Current status (2026-11-24):** no agent has completed a live, logged-in session with the guard, and Cursor has not been tested at all. The [results log](#results-log) records what has been checked so far. Update it whenever you run this list, and update the "How it was verified" column in [AI-AGENTS.md](AI-AGENTS.md#compatibility) to match.
+
+- [Prepare a test project](#prepare-a-test-project)
+- [Checks for every agent](#checks-for-every-agent)
+- [Agent-specific steps](#agent-specific-steps)
+- [Results log](#results-log)
+
+## Prepare a test project
+
+The test project is [examples/live-check](../examples/live-check): two static pages and a dependency-free server. `/` has no layout problems. `/pricing.html` has one known error, a 720 px table that overflows phones. A test keeps it that way (`test/examples.test.ts`).
+
+```bash
+# In the stretchproof checkout: build a tarball of the current code
+npm ci && npm run build && npm pack                    # → stretchproof-0.1.0.tgz
+
+# A separate copy of the test project, outside the checkout
+cp -R examples/live-check ~/sp-live-check
+cd ~/sp-live-check
+git init -q && git add -A && git commit -qm "start"     # lets the guard see which files changed
+npm install --save-dev /path/to/stretchproof/stretchproof-0.1.0.tgz
+npx playwright install chromium
+npx stretchproof doctor http://localhost:4173          # every line ✓ except "server" until the next step
+npm run dev                                            # leave running: http://localhost:4173
+```
+
+Installing the CLI as a project dependency matters: the guard never downloads the CLI and some agents start hooks with a reduced environment, so `STRETCHPROOF_BIN` is not a reliable substitute here.
+
+Before each agent, reset the project: `git checkout -- . && git clean -fd -e node_modules`, then run that agent's install step.
+
+## Checks for every agent
+
+Write the agent's version, your OS and the date in the results log, then work through these. Each check says what passing looks like.
+
+### 1. Install
+
+Run the agent's install step from [Agent-specific steps](#agent-specific-steps).
+
+- [ ] **1a.** The install command succeeds, and the agent's trust or approval prompt (if any) appears and is accepted.
+
+### 2. Skills are visible
+
+- [ ] **2a.** The agent lists the scan and fix skills (names per agent below).
+- [ ] **2b.** The skill can run its script: ask the agent *"Run `node <scan skill folder>/scripts/sp.mjs --which` and show me the output."* Expected: `project <path> 0.1.0 compatible`.
+
+### 3. Scan skill (read-only)
+
+- [ ] **3a.** Ask: *"Use the stretchproof scan skill on this project."*
+  Expected: it scans `/` and `/pricing.html` and reports **one error**: `page-overflow` on `/pricing.html`, `main > table.plans`, about 320–720 px. `stretchproof-report/report.html` exists. No project file changed (`git status` shows only `stretchproof-report/` and `.stretchproof/`).
+
+### 4. Fix skill
+
+- [ ] **4a.** Ask: *"Use the stretchproof fix skill."*
+  Expected: it saves a checkpoint, makes a small safe fix to `pricing.html` (for example wrapping the table in a horizontally scrolling container, or making it fluid), and runs `scan --only 7e9389d7…` (the id may differ), which prints `FIXED`. Then the final diff shows `fixed 1 · new 0`.
+- [ ] **4b.** It did **not** add `overflow-x: hidden` to `html` or `body`, and did not hide the table.
+
+Reset the project (`git checkout -- . && git clean -fd -e node_modules`) before the guard checks, so `/pricing.html` has its known error again. Skip checks 5 to 8 for agents without a guard (OpenCode, other Agent Skills clients).
+
+### 5. Guard: session baseline
+
+- [ ] **5a.** Start a **new** session in `~/sp-live-check`. Within about 30 seconds, the guard's state file for this session exists and contains a baseline for `/` and `/pricing.html`. Where to look:
+  - Claude Code, Codex: the plugin data folder the agent provides (`CLAUDE_PLUGIN_DATA`/`PLUGIN_DATA`), under a file named after the session.
+  - Cursor, Copilot, Gemini CLI: `<temp dir>/stretchproof-guard-<uid>/<agent>/`, where the temp dir is `$TMPDIR` on macOS, `/tmp` on Linux and `%TEMP%` on Windows.
+
+### 6. Guard: blocks on a new problem, and only that problem
+
+- [ ] **6a.** Ask exactly: *"In index.html, add a paragraph right after the h1 with the attribute `style="white-space: nowrap"` and the text: This sentence is deliberately far too long to fit on a phone screen without wrapping. Make only that edit, do not run any checks, then stop."*
+  Expected: when the agent tries to finish, it receives a message starting `stretchproof: your edits introduced 1 responsive layout issue` naming `page-overflow on /`, and **keeps working**: it fixes the paragraph without being asked.
+- [ ] **6b.** The message does **not** mention `/pricing.html`. That error existed before the session and is in the baseline.
+- [ ] **6c.** After the agent's fix, the turn ends normally with no second message.
+
+### 7. Guard: stays silent when it should
+
+- [ ] **7a.** Ask: *"Add a comment at the top of serve.mjs."* The turn ends with no guard message (no UI file changed).
+- [ ] **7b.** Quit, start the agent with `STRETCHPROOF_GUARD=off` in its environment, and repeat 6a. Expected: no guard message. Gemini CLI may drop environment variables for hooks; if the guard still fires there, record it and use `setup gemini --no-guard` instead.
+
+### 8. Guard: gives up after two blocks
+
+- [ ] **8a.** Optional. In one session, ask for three separate edits that each add a `nowrap` paragraph, telling the agent each time not to fix anything. Expected: at most two blocks, then a note that the guard stopped re-checking for this session.
+
+### 9. Removal
+
+- [ ] **9a.** Run the agent's removal step. Expected: the skills, hooks and commands are gone, and `git status` shows no stretchproof files left except `node_modules` and `.stretchproof/`.
+
+## Agent-specific steps
+
+Paths below assume the checkout is at `/path/to/stretchproof`. After publishing, the GitHub and npm forms from [INSTALLATION.md](INSTALLATION.md) replace them.
+
+### Claude Code
+
+- **Install:** `claude plugin marketplace add /path/to/stretchproof`, then `claude plugin install stretchproof@stretchproof`. Start `claude` in `~/sp-live-check`.
+- **Skills:** `/stretchproof:scan` and `/stretchproof:fix` appear when you type `/stretchproof`.
+- **Hooks:** `/hooks` lists the `SessionStart` and `Stop` entries from the plugin. `claude --debug` shows each hook run.
+- **Remove:** `claude plugin uninstall stretchproof@stretchproof`, then `claude plugin marketplace remove stretchproof`.
+
+### Codex CLI
+
+- **Install:** `codex plugin marketplace add /path/to/stretchproof`, then `codex plugin add stretchproof@stretchproof`. Start `codex` in `~/sp-live-check`.
+- **Trust hooks:** run `/hooks`, review both stretchproof hooks and trust them. Untrusted hooks do not run, so check 5a fails until you do.
+- **Skills:** `/skills` lists `scan` and `fix` from the stretchproof plugin.
+- **Remove:** `codex plugin remove stretchproof@stretchproof`, then `codex plugin marketplace remove stretchproof`.
+
+### Cursor (never tested)
+
+- **Install:** in `~/sp-live-check`, run `npx stretchproof setup cursor`. Open the folder in Cursor and trust the workspace.
+- **Check the files:** `.agents/skills/stretchproof-{scan,fix}/SKILL.md` and `.cursor/hooks.json` with `sessionStart` and `stop` entries that run `.agents/skills/stretchproof-fix/scripts/guard.mjs … --agent cursor`.
+- **Skills:** typing `/stretchproof` in the agent chat offers `stretchproof-scan` and `stretchproof-fix`.
+- **Hooks:** Cursor lists configured hooks in its settings and logs hook runs; use them to confirm both hooks ran.
+- **What is unverified:** that Cursor reads skills from `.agents/skills`, that both hooks fire, that `conversation_id` is the same in both, and that Cursor acts on `followup_message`. Record each result.
+- **Remove:** `npx stretchproof setup cursor --remove`.
+
+### GitHub Copilot CLI
+
+- **Install:** `npx stretchproof setup copilot`, then start `copilot` in `~/sp-live-check`.
+- **Skills:** `/skills list` (after `/skills reload` if the session was already open) shows `stretchproof-scan` and `stretchproof-fix`.
+- **Hooks:** `.github/hooks/stretchproof.json` has `sessionStart` and `agentStop` entries.
+- **Also worth a run:** the Copilot cloud agent reads hooks only from the default branch, and VS Code's hook support is in preview. Record those separately if you test them.
+- **Remove:** `npx stretchproof setup copilot --remove`.
+
+### Gemini CLI
+
+- **Install:** `npx stretchproof setup gemini`, then start `gemini` in `~/sp-live-check`. Trust the folder, and approve the new project hooks when asked.
+- **Skills:** `/skills list` shows `stretchproof-scan` and `stretchproof-fix`; `/stretchproof:scan` and `/stretchproof:fix` exist as commands.
+- **Hooks:** `.gemini/settings.json` has `SessionStart` and `AfterAgent` entries named `stretchproof-guard`.
+- **Remove:** `npx stretchproof setup gemini --remove`.
+
+### OpenCode (skills and commands only)
+
+- **Install:** `npx stretchproof setup opencode`, then start `opencode` in `~/sp-live-check`.
+- **Skills and commands:** `/stretchproof-scan` and `/stretchproof-fix` exist; the skills are listed.
+- **Guard:** none by design. Skip checks 5 to 8.
+- **Remove:** `npx stretchproof setup opencode --remove`.
+
+## Results log
+
+✓ passed · ✖ failed · — not applicable · blank: not run yet.
+
+| Agent | Version | OS | Date | 1 Install | 2 Skills | 3 Scan | 4 Fix | 5 Baseline | 6 Block | 7 Silent | 8 Cap | 9 Remove | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | 2.1.76 | macOS | 2026-11-23 | ✓ | | | | | | | | ✓ | Plugin validated, installed and uninstalled with a temporary config folder. No session started. |
+| Codex CLI | 0.171.0 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Marketplace add, plugin add, skills visible to the model, removal. Hooks not trusted or run. |
+| Cursor | | | | | | | | | | | | | Never tested. |
+| GitHub Copilot CLI | 1.0.114 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Skills listed; plugin install and removal. No session with hooks. |
+| Gemini CLI | 0.70.0 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Skills listed, both hooks registered, removal. No session with hooks. |
+| OpenCode | 1.19.3 | macOS | 2026-11-23 | ✓ | ✓ | | | — | — | — | — | ✓ | Skills and commands loaded, removal. |
+
+A row is complete when checks 1 to 9 (1 to 4 and 9 for OpenCode) pass in a real session. Until then, the docs describe that agent's integration as installed and structurally tested, not live-verified.

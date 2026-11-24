@@ -1,0 +1,15 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1d2430; background: #fff; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #e3e6eb; }
+.logo { display: inline-block; padding: 8px 0; font-weight: 700; font-size: 20px; color: inherit; text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+nav a { display: inline-block; min-width: 44px; padding: 12px 8px; color: #2450a6; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 20px; }
+h1 { font-size: clamp(28px, 6vw, 48px); line-height: 1.15; margin: 0 0 16px; }
+.lead { font-size: 18px; max-width: 60ch; }
+.cta { display: inline-block; margin-top: 8px; padding: 12px 20px; border-radius: 8px; background: #2450a6; color: #fff; text-decoration: none; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 32px; }
+.card { border: 1px solid #e3e6eb; border-radius: 10px; padding: 16px; }
+.card h2 { font-size: 18px; margin: 0 0 8px; }
+.card p { margin: 0; }
+footer { padding: 24px 20px; color: #5b6472; border-top: 1px solid #e3e6eb; }

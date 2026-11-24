@@ -1,31 +1,41 @@
-# .github/workflows/stretchproof.yml — fail PRs that introduce responsive layout breaks.
+# .github/workflows/stretchproof.yml: fail pull requests that introduce responsive layout breaks.
+# Assumes stretchproof is a devDependency (npm install --save-dev stretchproof) and that
+# `npm run start -- --port 3000` serves a production build. See docs/CI.md.
+# Actions are pinned to commit SHAs; Dependabot can keep them current.
 name: Responsive layout
 
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   stretchproof:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run build
       - name: Start the app
         run: |
           npm run start -- --port 3000 &
-          npx --yes wait-on http://localhost:3000 --timeout 120000
+          for i in $(seq 1 120); do curl -fs -o /dev/null http://localhost:3000 && exit 0; sleep 1; done
+          echo "app did not start on port 3000" >&2; exit 1
       - name: Scan
-        run: npx --yes stretchproof@^0.1 scan http://localhost:3000 --preset standard --format md --out stretchproof-report --fail-on error
+        run: npx stretchproof scan http://localhost:3000 --preset standard --format md --out stretchproof-report --fail-on error
       - name: Report
         if: always()
         run: cat stretchproof-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: stretchproof

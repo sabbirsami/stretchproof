@@ -1,15 +1,25 @@
 {
   "name": "stretchproof",
   "version": "0.1.0",
-  "description": "Sweep your site from 320px to 1920px, measure the real DOM, and catch every responsive layout break, with a Claude Code plugin that fixes them.",
+  "description": "Sweep your site from 320px to 1920px, measure the real DOM, and catch every responsive layout break. Skills and guard hooks let AI coding agents fix them safely.",
   "type": "module",
   "license": "MIT",
+  "author": "sabbirsami (https://github.com/sabbirsami)",
+  "homepage": "https://github.com/sabbirsami/stretchproof#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sabbirsami/stretchproof.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sabbirsami/stretchproof/issues"
+  },
   "bin": {
     "stretchproof": "dist/cli.js"
   },
   "files": [
     "dist",
-    "skills"
+    "skills",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=20"
@@ -22,6 +32,12 @@
     "accessibility",
     "wcag",
     "claude-code",
+    "codex",
+    "cursor",
+    "github-copilot",
+    "gemini-cli",
+    "agent-skills",
+    "tailwind",
     "visual-qa"
   ],
   "scripts": {

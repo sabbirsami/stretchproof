@@ -51,7 +51,7 @@ const [packed] = JSON.parse(r.stdout.slice(r.stdout.indexOf('[')));
 const tarball = join(work, packed.filename);
 const files = packed.files.map((f) => f.path);
 const required = [
-  'package.json', 'README.md', 'LICENSE', 'dist/cli.js', 'dist/detector.js',
+  'package.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'dist/cli.js', 'dist/detector.js',
   'skills/stretchproof-scan/SKILL.md', 'skills/stretchproof-scan/scripts/sp.mjs',
   'skills/stretchproof-fix/SKILL.md', 'skills/stretchproof-fix/references/fix-patterns.md',
   ...['sp', 'guard', 'guard-lib', 'guard-agents', 'local-url'].map((s) => `skills/stretchproof-fix/scripts/${s}.mjs`),

@@ -10,3 +10,8 @@
 - One version number: bump `package.json`, `plugin/plugin.json` and `plugin/.claude-plugin/plugin.json` together, run `npm run skills`, add a `CHANGELOG.md` section, then `npm run check:versions`.
 - Run `npm run check:package` (network needed) before a release or when changing what ships in the npm package.
 - Agent integration formats come from each platform's official docs; record the source and date in a comment, and do not claim support in docs that a test or a real install has not shown.
+- Developing needs Node 22.12+ (Vitest 5); the package itself supports Node 20+, which CI proves with the clean-install package check.
+- GitHub Actions must be pinned to a full commit SHA with a `# vX.Y.Z` comment, and workflows default to `permissions: contents: read`; `test/workflows.test.ts` enforces this. Shared job setup lives in `.github/actions/setup`.
+- Every relative link and `#anchor` in Markdown must resolve (`test/docs.test.ts`). Keep `docs/AI-AGENTS.md` and `docs/VERIFICATION.md` honest about what each agent has been verified with.
+- `examples/live-check` backs the manual verification checklist; `test/examples.test.ts` keeps `/` clean and `/pricing.html` at exactly one error.
+- Release steps are in `docs/RELEASING.md`. Never push, tag, publish or create a release without the owner's approval.

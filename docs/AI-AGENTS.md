@@ -6,21 +6,45 @@ Installation, update and removal commands for each agent are in [INSTALLATION.md
 
 ## Compatibility
 
-| Agent | Integration | Skills | Automatic guard | Slash commands | How it was verified |
-|---|---|---|---|---|---|
-| Claude Code | Native plugin | `scan`, `fix` (plugin) | Yes: `SessionStart` + `Stop` hooks | `/stretchproof:scan`, `/stretchproof:fix` | Claude Code 2.1.76: plugin validated, installed, uninstalled |
-| Codex CLI | Native plugin | `scan`, `fix` (plugin) | Yes: plugin hooks, once trusted with `/hooks` | skills by name, or `/skills` | Codex 0.171.0: marketplace add, install, skills visible to the model, removal |
-| Cursor | Agent Skills + project hooks | `stretchproof-scan`, `stretchproof-fix` | Yes: `.cursor/hooks.json` `stop` hook | `/stretchproof-scan`, `/stretchproof-fix` (skills) | Documented, untested in Cursor. Hook input and output tested against Cursor's documented contract |
-| GitHub Copilot (CLI, cloud agent, VS Code) | Agent Skills + repository hooks | `stretchproof-scan`, `stretchproof-fix` | Yes in Copilot CLI and the cloud agent: `.github/hooks` `agentStop`. VS Code hooks are in preview | skills by name | Copilot CLI 1.0.114: skills listed, plugin installed and removed |
-| Gemini CLI | Agent Skills + settings hooks + commands | `stretchproof-scan`, `stretchproof-fix` | Yes: `AfterAgent` hook, once the folder and hooks are trusted | `/stretchproof:scan`, `/stretchproof:fix` | Gemini CLI 0.70.0: skills listed, both hooks registered, removal |
-| OpenCode | Agent Skills + commands | `stretchproof-scan`, `stretchproof-fix` | No | `/stretchproof-scan`, `/stretchproof-fix` | OpenCode 1.19.3: skills and commands loaded, removal |
-| Other Agent Skills clients | Agent Skills | `stretchproof-scan`, `stretchproof-fix` from `.agents/skills` | No | per client | Skills pass the official `skills-ref` validator |
-| Any terminal, CI | CLI only | — | — | — | Test suite, benchmark and clean-install package check |
+There are four integration levels:
 
-In the "How it was verified" column:
+- **Native plugin.** The agent installs stretchproof from this repository as a plugin: skills and guard hooks in one step.
+- **Skills + hooks via `setup`.** `npx stretchproof setup <agent>` copies the skills into the project and adds the guard to the agent's hook config.
+- **Skills only.** The agent gets the scan and fix skills (and, where supported, slash commands), but no automatic guard.
+- **CLI only.** No agent: run the CLI yourself or in CI.
 
-- **Untested** means no real installation was run for that agent.
-- **Hooks** were never run inside a live, logged-in agent session for any platform. The guard's behaviour is tested by running the real hook script with each platform's documented input and checking its output, including a real scan that blocks on a planted bug and passes once it is fixed. The first live session on each platform should be treated as the final check.
+| Agent | Level | Skills | Automatic guard | Install |
+|---|---|---|---|---|
+| Claude Code | Native plugin | `/stretchproof:scan`, `/stretchproof:fix` | Yes (`SessionStart` + `Stop` hooks) | `claude plugin marketplace add sabbirsami/stretchproof`<br>`claude plugin install stretchproof@stretchproof` |
+| Codex CLI | Native plugin | `scan`, `fix` (by name or `/skills`) | Yes, once trusted with `/hooks` | `codex plugin marketplace add sabbirsami/stretchproof`<br>`codex plugin add stretchproof@stretchproof` |
+| Cursor | Skills + hooks via `setup` | `/stretchproof-scan`, `/stretchproof-fix` | Yes (`.cursor/hooks.json` `stop` hook) | `npx stretchproof setup cursor` |
+| GitHub Copilot (CLI, cloud agent, VS Code) | Skills + hooks via `setup` | `stretchproof-scan`, `stretchproof-fix` | Yes in Copilot CLI and the cloud agent (`.github/hooks` `agentStop`); VS Code hooks are in preview | `npx stretchproof setup copilot` |
+| Gemini CLI | Skills + hooks via `setup` | `/stretchproof:scan`, `/stretchproof:fix` | Yes (`AfterAgent` hook), once the folder and hooks are trusted | `npx stretchproof setup gemini` |
+| OpenCode | Skills only (+ commands) | `/stretchproof-scan`, `/stretchproof-fix` | No | `npx stretchproof setup opencode` |
+| Other Agent Skills clients | Skills only | `stretchproof-scan`, `stretchproof-fix` in `.agents/skills` | No | `npx stretchproof setup generic` |
+| Terminal, CI | CLI only | — | — | `npm install --save-dev stretchproof` |
+
+Update and removal commands are in [INSTALLATION.md](INSTALLATION.md#ai-agents).
+
+### How it was verified
+
+stretchproof is pre-release. Three kinds of evidence exist, and only the first two have been gathered so far:
+
+1. **Automated tests (every agent).** The guard script is run as a real process with each platform's documented hook input, and its output is checked against that platform's documented format. This includes a real scan that blocks on a planted bug and passes once it is fixed. `setup` is tested against fresh and existing projects for every agent. The skills pass the official Agent Skills validator, and the plugin manifests pass Claude Code's validator and the Agent Plugins schema.
+2. **Real installs (no agent session).** The agent's own CLI installed, listed and removed the integration.
+3. **Live sessions.** A logged-in agent loaded the skills, ran the hooks, and acted on the guard's message. **Not done for any agent yet.**
+
+| Agent | Real install | Live session with guard | Notes |
+|---|---|---|---|
+| Claude Code | ✓ 2.1.76: plugin validated, installed, uninstalled | not yet | |
+| Codex CLI | ✓ 0.171.0: marketplace add, install, skills visible to the model, removal | not yet | Hooks not yet trusted and run in a session. |
+| Cursor | **not tested** | not yet | No Cursor install was available. Skills and hooks follow Cursor's documentation; the hook input and output are tested against its documented contract only. |
+| GitHub Copilot CLI | ✓ 1.0.114: skills listed, plugin installed and removed | not yet | Cloud agent and VS Code not tested. |
+| Gemini CLI | ✓ 0.70.0: skills listed, both hooks registered, removal | not yet | |
+| OpenCode | ✓ 1.19.3: skills and commands loaded, removal | — (no guard) | |
+| Other Agent Skills clients | Skills pass `skills-ref` | — (no guard) | Antigravity CLI and others not tested. |
+
+The step-by-step checklist for a live session, and its results log, are in [VERIFICATION.md](VERIFICATION.md). Until an agent's row there is complete, treat its guard as expected to work but unproven.
 
 ## How the pieces fit
 

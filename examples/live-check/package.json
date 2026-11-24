@@ -1,0 +1,9 @@
+{
+  "name": "stretchproof-live-check",
+  "private": true,
+  "description": "Tiny static site for manually verifying stretchproof agent integrations. See docs/VERIFICATION.md.",
+  "type": "module",
+  "scripts": {
+    "dev": "node serve.mjs"
+  }
+}

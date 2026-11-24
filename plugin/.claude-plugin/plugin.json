@@ -2,6 +2,12 @@
   "name": "stretchproof",
   "version": "0.1.0",
   "description": "Sweep your site across every viewport width, measure the real DOM for layout breaks, and fix them at the source without breaking other widths. Includes a guard that checks edited pages before Claude finishes a turn.",
+  "author": {
+    "name": "sabbirsami",
+    "url": "https://github.com/sabbirsami"
+  },
+  "homepage": "https://github.com/sabbirsami/stretchproof",
+  "repository": "https://github.com/sabbirsami/stretchproof",
   "license": "MIT",
   "keywords": [
     "responsive",
@@ -11,8 +17,5 @@
     "wcag",
     "playwright",
     "tailwind"
-  ],
-  "author": {
-    "name": "sabbirsami"
-  }
+  ]
 }

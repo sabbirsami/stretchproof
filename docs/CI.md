@@ -36,3 +36,5 @@ Commit `stretchproof.accepted.json`. Every entry carries its reason and date.
 - Pin routes in `stretchproof.config.json` so CI scans the same pages every time.
 - Use `--preset quick` for fast PR checks and `standard` nightly.
 - Third-party widgets (chat, consent managers) can change between runs. List them in `ignore`.
+- Install stretchproof as a devDependency so CI, your team and the guard all use the version in your lockfile. If you call it with `npx` instead, pin the range (`npx stretchproof@^0.1`) so a new minor release cannot change results under you.
+- Pin the actions in your workflow to commit SHAs, as the example does, and let Dependabot update them.
