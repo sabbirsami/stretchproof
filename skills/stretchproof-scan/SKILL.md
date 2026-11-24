@@ -20,4 +20,4 @@ Run the CLI with `node scripts/sp.mjs <command>` (below: `sp`). The path is rela
    - The top issues in plain language: what breaks, on which pages, at which widths (use the breakpoint names), and the likely file.
    - Which ones look like design decisions rather than bugs.
    - That `stretchproof-report/report.html` is a self-contained report they can send to a client or reviewer, and `report.md` fits a pull request.
-5. Offer to fix the safe ones with the stretchproof fix skill (`/stretchproof:fix` in Claude Code, `stretchproof-fix` in other agents).
+5. Offer to fix the safe ones with the stretchproof fix skill: `/stretchproof:fix` in Claude Code and Gemini CLI, `fix` in Codex, `stretchproof-fix` in other agents.

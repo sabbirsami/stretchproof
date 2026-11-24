@@ -61,6 +61,25 @@ describe('diff', () => {
     expect(d.fixed).toEqual([]);
   });
 
+  test('a route that loaded before and fails after is reported as broken, not as clean', () => {
+    const after = result([]);
+    after.routes = [{ ...after.routes[0], error: 'net::ERR_CONNECTION_REFUSED' }];
+    const d = diffResults(result([issue({})]), after);
+    expect(d.fixed).toEqual([]);
+    expect(d.broken).toEqual([{ route: '/', error: 'net::ERR_CONNECTION_REFUSED' }]);
+    expect(diffResults(result([]), result([])).broken).toEqual([]);
+  });
+
+  test('CLI diff exits 1 and prints BROKEN for a route that stopped loading', async () => {
+    const io = captureIo();
+    const after = result([]);
+    after.routes = [{ ...after.routes[0], error: 'HTTP 500' }];
+    writeFileSync(join(io.cwd, 'b.json'), JSON.stringify(result([])));
+    writeFileSync(join(io.cwd, 'a.json'), JSON.stringify(after));
+    expect(await run(['diff', 'b.json', 'a.json'], io)).toBe(1);
+    expect(io.stdout.join('\n')).toMatch(/BROKEN \/: HTTP 500/);
+  });
+
   test('info notes are ignored', () => {
     const d = diffResults(result([]), result([issue({ severity: 'info' })]));
     expect(d.new).toEqual([]);
@@ -87,6 +106,13 @@ describe('checkpoint', () => {
     restoreCheckpoint(root, 'fix-1');
     expect(readFileSync(join(root, 'app/page.tsx'), 'utf8')).toBe('original\n');
     expect(existsSync(join(root, 'app/new.css'))).toBe(false);
+  });
+
+  test('the state folder ignores itself even when a checkpoint creates it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'sp-cp-'));
+    writeFileSync(join(root, 'a.css'), 'x{}');
+    saveCheckpoint(root, 'fix-1', ['a.css']);
+    expect(readFileSync(join(root, '.stretchproof/.gitignore'), 'utf8')).toBe('*\n');
   });
 
   test('rejects paths outside the project and unknown ids', async () => {

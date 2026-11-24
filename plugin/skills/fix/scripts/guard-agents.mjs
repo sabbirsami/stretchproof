@@ -54,9 +54,12 @@ export function formatOutput(agent, output) {
   return null;
 }
 
-/** How to point the user at a full scan from this agent. */
+/**
+ * How to point the user at a full scan from this agent. Claude Code and Codex share the plugin's
+ * hooks.json, which passes no --agent, so Codex arrives here as 'claude': the hint must fit both.
+ */
 export function scanHint(agent) {
-  return agent === 'claude' ? '/stretchproof:scan' : 'the stretchproof-scan skill';
+  return agent === 'claude' || agent === 'codex' ? 'the stretchproof scan skill (/stretchproof:scan in Claude Code)' : 'the stretchproof-scan skill';
 }
 
 /** The host's plugin data dir when it provides one, else a private per-user temp dir. */

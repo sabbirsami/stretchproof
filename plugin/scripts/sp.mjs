@@ -94,7 +94,7 @@ export function run(args, cwd, env = process.env) {
   }
   const r = spawnSync(cli.cmd, [...cli.pre, ...args], { stdio: 'inherit', cwd, shell: Boolean(cli.shell) });
   if (r.error) {
-    process.stderr.write(`stretchproof: could not start the CLI (${r.error.message}). Run "npx stretchproof doctor" or see docs/TROUBLESHOOTING.md.\n`);
+    process.stderr.write(`stretchproof: could not start the CLI (${r.error.message}). Run "npx stretchproof doctor" or see https://github.com/sabbirsami/stretchproof/blob/main/docs/TROUBLESHOOTING.md.\n`);
     return 2;
   }
   return r.status ?? 2;

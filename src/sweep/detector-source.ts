@@ -11,5 +11,5 @@ export function detectorSource(): string {
     const path = fileURLToPath(url);
     if (existsSync(path)) return (cached = readFileSync(path, 'utf8'));
   }
-  throw new Error('stretchproof detector bundle not found; run `npm run build`');
+  throw new Error('stretchproof detector bundle not found; reinstall stretchproof, or run `npm run build` in a checkout');
 }

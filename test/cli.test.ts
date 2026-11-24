@@ -65,6 +65,21 @@ describe('scan', () => {
     expect(fixed.stdout[0]).toMatch(/^FIXED/);
   });
 
+  test('--only never reports FIXED when the route no longer loads', async () => {
+    const io = captureIo();
+    await run(['scan', server.url, '--routes', '/overflow-heading', '--format', 'json', ...fast], io);
+    const id = (JSON.parse(io.stdout.join('\n')) as ScanResult).issues[0].fingerprint;
+    // An edit that breaks the page: the route now 404s, so nothing can be measured there.
+    const path = join(io.cwd, '.stretchproof/last/result.json');
+    const r = JSON.parse(readFileSync(path, 'utf8')) as ScanResult;
+    r.issues[0].route = '/does-not-exist';
+    writeFileSync(path, JSON.stringify(r));
+    const broken = captureIo(io.cwd);
+    expect(await run(['scan', server.url, '--only', id, '--settle', '0'], broken)).toBe(2);
+    expect(broken.stdout.join('\n')).not.toMatch(/FIXED/);
+    expect(broken.stderr.join('\n')).toMatch(/could not load \/does-not-exist/);
+  });
+
   test('usage errors exit 2', async () => {
     const io = captureIo();
     expect(await run(['scan'], io)).toBe(2);

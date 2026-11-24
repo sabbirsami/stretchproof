@@ -14,4 +14,3 @@ const api = {
 
 (window as unknown as { __stretchproof: typeof api }).__stretchproof = api;
 
-export type DetectorApi = typeof api;

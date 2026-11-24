@@ -308,6 +308,13 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
     if (save) writeState(project, { baseUrl, routes, lastScanAt: result.startedAt });
 
     if (only) {
+      // A route that no longer loads (a broken edit, a stopped server) has no issues to find: never call that fixed.
+      const failed = result.routes.find((r) => r.error);
+      if (failed) {
+        if (format === 'json') io.out(JSON.stringify({ id: only.issue.fingerprint, fixed: false, error: failed.error, issue: null }, null, 2));
+        io.err(`stretchproof: could not load ${failed.route} to re-check ${only.issue.fingerprint}: ${failed.error}`);
+        return 2;
+      }
       const ref = toRef(only.issue);
       const still = result.issues.find((i) => sameIssue(ref, toRef(i)));
       if (format === 'json') io.out(JSON.stringify({ id: only.issue.fingerprint, fixed: !still, issue: still ?? null }, null, 2));
@@ -401,14 +408,15 @@ function cmdDiff(args: string[], io: Io): number {
   const d = diffResults(a, b, (values['min-severity'] ?? 'warn') as Severity);
   if (values.format === 'json') {
     const brief = (i: Issue) => ({ id: i.fingerprint, rule: i.rule, severity: i.severity, route: i.route, ranges: i.ranges, selector: i.selector, message: i.message });
-    io.out(JSON.stringify({ fixed: d.fixed.map(brief), new: d.new.map(brief), unchanged: d.unchanged.length }, null, 2));
+    io.out(JSON.stringify({ fixed: d.fixed.map(brief), new: d.new.map(brief), unchanged: d.unchanged.length, broken: d.broken }, null, 2));
   } else {
-    io.out(`fixed ${d.fixed.length} · new ${d.new.length} · unchanged ${d.unchanged.length}`);
+    io.out(`fixed ${d.fixed.length} · new ${d.new.length} · unchanged ${d.unchanged.length}${d.broken.length ? ` · broken routes ${d.broken.length}` : ''}`);
+    for (const b of d.broken) io.out(`  BROKEN ${b.route}: ${b.error}`);
     for (const i of d.fixed) io.out(`  FIXED ${i.rule} ${i.route} ${rangeText(i.ranges)} ${i.selector} id=${i.fingerprint}`);
     for (const i of d.new) io.out(`  NEW   ${i.severity} ${i.rule} ${i.route} ${rangeText(i.ranges)} ${i.selector} id=${i.fingerprint}: ${i.message}`);
     for (const i of d.unchanged) io.out(`  SAME  ${i.severity} ${i.rule} ${i.route} ${rangeText(i.ranges)} ${i.selector} id=${i.fingerprint}`);
   }
-  return d.new.length ? 1 : 0;
+  return d.new.length || d.broken.length ? 1 : 0;
 }
 
 function cmdBaseline(args: string[], io: Io): number {

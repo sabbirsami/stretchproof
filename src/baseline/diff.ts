@@ -5,6 +5,8 @@ export interface DiffResult {
   fixed: Issue[];
   new: Issue[];
   unchanged: Issue[];
+  /** Routes that loaded in `before` but failed in `after`: their issues cannot be compared, so they count as a regression. */
+  broken: Array<{ route: string; error: string }>;
 }
 
 /** Compare two scans: what was fixed, what is new, what stayed. Info-level notes are ignored. */
@@ -23,6 +25,7 @@ export function diffResults(before: ScanResult, after: ScanResult, min: Severity
     fixed: beforeIssues.filter((i) => !isKnown(toRef(i), afterRefs)),
     new: afterIssues.filter((i) => !isKnown(toRef(i), beforeRefs)),
     unchanged: afterIssues.filter((i) => isKnown(toRef(i), beforeRefs)),
+    broken: after.routes.filter((r) => r.error && a.has(r.route)).map((r) => ({ route: r.route, error: r.error! })),
   };
 }
 

@@ -59,6 +59,9 @@ describe('plugin manifests', () => {
       const script = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/.exec(c)?.[1];
       expect(script, c).toBeTruthy();
       expect(existsSync(join('plugin', script!))).toBe(true);
+      // Claude Code and Codex both read this file, so it must not name one agent (test/guard.test.ts
+      // runs the Codex case without --agent for the same reason).
+      expect(c).not.toMatch(/--agent/);
     }
   });
 

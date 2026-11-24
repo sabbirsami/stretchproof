@@ -185,7 +185,9 @@ describe('end to end', () => {
     // Async spawn: the fixture server lives in this process, so a blocking spawn would starve it.
     const hook = (mode: string) =>
       new Promise<{ status: number | null; stdout: string }>((resolve) => {
-        const child = spawn(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), mode, '--agent', c.agent], { env, cwd: tmpdir() });
+        // Codex runs the plugin's own hooks.json, which (like Claude Code's) passes no --agent.
+        const agentArgs = c.agent === 'codex' ? [] : ['--agent', c.agent];
+        const child = spawn(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), mode, ...agentArgs], { env, cwd: tmpdir() });
         let stdout = '';
         child.stdout.on('data', (d) => (stdout += d));
         child.on('close', (status) => resolve({ status, stdout }));

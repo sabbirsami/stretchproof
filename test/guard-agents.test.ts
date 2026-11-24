@@ -64,7 +64,10 @@ describe('outputs', () => {
     expect(formatOutput('claude', null)).toBeNull();
   });
   test('scan hints name the right command per agent', () => {
-    expect(scanHint('claude')).toBe('/stretchproof:scan');
+    // Codex runs the plugin's shared hooks.json, which passes no --agent, so the default hint must
+    // make sense in both Claude Code and Codex.
+    expect(scanHint('claude')).toBe('the stretchproof scan skill (/stretchproof:scan in Claude Code)');
+    expect(scanHint('codex')).toBe(scanHint('claude'));
     expect(scanHint('cursor')).toBe('the stretchproof-scan skill');
   });
 });

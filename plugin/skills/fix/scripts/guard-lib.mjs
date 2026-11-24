@@ -205,14 +205,14 @@ export const toRef = (i) => ({ fingerprint: i.fingerprint, rule: i.rule, route: 
  * deps: { now, projectDir, state, scan(url, routes) => result|null, reachable(url) => bool, known, allowRemote?, scanHint? }
  */
 export async function onStop(input, deps) {
-  const hint = deps.scanHint ?? '/stretchproof:scan';
+  const hint = deps.scanHint ?? 'the stretchproof scan skill';
   // Without SessionStart state, only look at edits from the last 10 minutes.
   const state = { blocks: 0, startedAt: deps.now - 10 * 60 * 1000, lastCheckAt: null, baseline: {}, routes: [], ...deps.state };
   const since = state.lastCheckAt ?? state.startedAt;
   if (state.blocks >= MAX_BLOCKS) {
     if (state.capNoted) return { output: null, state };
     return {
-      output: { systemMessage: `stretchproof guard: stopped re-checking after 2 blocks this session. Run ${hint} to see what remains.` },
+      output: { systemMessage: `stretchproof guard: stopped re-checking after ${MAX_BLOCKS} blocks this session. Run ${hint} to see what remains.` },
       state: { ...state, capNoted: true },
     };
   }

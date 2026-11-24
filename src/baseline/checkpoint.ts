@@ -40,6 +40,9 @@ export function saveCheckpoint(root: string, id: string, files: string[]): Manif
   const dir = join(root, '.stretchproof', 'checkpoints', id);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'files'), { recursive: true });
+  // The state folder ignores itself, whichever command creates it first, so file copies never get committed.
+  const ignore = join(root, '.stretchproof', '.gitignore');
+  if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
   const manifest: Manifest = { id, createdAt: new Date().toISOString(), files: [] };
   for (const rel of rels) {
     const src = join(root, rel);

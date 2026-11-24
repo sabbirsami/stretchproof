@@ -44,8 +44,8 @@ export async function runDoctor({ project, url, version }: DoctorOptions): Promi
 
   const cfg = loadConfigReport(project);
   if (!cfg.found) checks.push({ name: 'config', status: 'ok', detail: 'no stretchproof.config.json (defaults apply)' });
-  else if (cfg.errors.length) checks.push({ name: 'config', status: 'fail', detail: cfg.errors.join('; '), fix: 'See docs/CONFIGURATION.md' });
-  else if (cfg.unknown.length) checks.push({ name: 'config', status: 'warn', detail: `unknown key(s): ${cfg.unknown.join(', ')}`, fix: 'Check for typos; see docs/CONFIGURATION.md' });
+  else if (cfg.errors.length) checks.push({ name: 'config', status: 'fail', detail: cfg.errors.join('; '), fix: 'See https://github.com/sabbirsami/stretchproof/blob/main/docs/CONFIGURATION.md' });
+  else if (cfg.unknown.length) checks.push({ name: 'config', status: 'warn', detail: `unknown key(s): ${cfg.unknown.join(', ')}`, fix: 'Check for typos; see https://github.com/sabbirsami/stretchproof/blob/main/docs/CONFIGURATION.md' });
   else checks.push({ name: 'config', status: 'ok', detail: 'valid' });
 
   let lastUrl: string | undefined;
