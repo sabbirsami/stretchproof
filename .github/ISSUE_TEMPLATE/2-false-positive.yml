@@ -1,0 +1,50 @@
+name: False positive
+description: stretchproof reported a layout problem that is not one.
+labels: [false-positive, accuracy]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        False positives are the most important bugs to fix: a noisy tool stops being trusted. A minimal HTML page that reproduces it becomes a test fixture, so it never comes back.
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      placeholder: "page-overflow, text-overlap, …"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: The reported issue
+      description: The issue as printed (terminal or `--format agent`), including the width range and selector.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it not a problem?
+      description: What a visitor actually sees at that width. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal HTML page that reproduces it
+      description: The smallest self-contained page (inline CSS) that still gets the report. If you cannot share code, a public URL and route.
+      render: html
+    validations:
+      required: true
+  - type: input
+    id: width
+    attributes:
+      label: Width(s) where it is reported
+      placeholder: "360px"
+  - type: input
+    id: version
+    attributes:
+      label: stretchproof version
+      placeholder: "npx stretchproof --version"
+    validations:
+      required: true

@@ -76,5 +76,9 @@ describe('versions', () => {
     // Tagging needs a dated changelog heading; "unreleased" is only fine between releases.
     const dated = /^## \[[^\]]+\] - \d{4}-\d{2}-\d{2}$/m.test(readFileSync('CHANGELOG.md', 'utf8').split('\n').find((l) => l.startsWith(`## [${pkg.version}]`)) ?? '');
     expect(checkVersions(`v${pkg.version}`).problems.some((p: string) => p.includes('needs a release date'))).toBe(!dated);
+    // Placeholders such as the Code of Conduct contact block a release until they are filled in.
+    const placeholder = ['README.md', 'CODE_OF_CONDUCT.md', 'SECURITY.md', 'SUPPORT.md', 'CONTRIBUTING.md'].some((f) => /to be added before launch/i.test(readFileSync(f, 'utf8')));
+    expect(checkVersions(`v${pkg.version}`).problems.some((p: string) => p.includes('placeholder'))).toBe(placeholder);
+    expect(checkVersions().problems.some((p: string) => p.includes('placeholder'))).toBe(false);
   });
 });

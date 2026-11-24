@@ -23,6 +23,12 @@ export function checkVersions(tag) {
   if (!satisfies(v, CLI_RANGE)) problems.push(`CLI_RANGE ${CLI_RANGE} in plugin/scripts/sp.mjs does not accept ${v}; update it and the skills' npx fallback`);
   if (!read('CHANGELOG.md').includes(`## [${v}]`)) problems.push(`CHANGELOG.md has no "## [${v}]" section`);
   if (tag && tag !== `v${v}`) problems.push(`tag ${tag} does not match package version v${v}`);
+  // A tagged release must not ship placeholder text left for the maintainer to fill in.
+  if (tag) {
+    for (const p of ['README.md', 'CODE_OF_CONDUCT.md', 'SECURITY.md', 'SUPPORT.md', 'CONTRIBUTING.md']) {
+      if (/to be added before launch/i.test(read(p))) problems.push(`${p} still has a "to be added before launch" placeholder`);
+    }
+  }
   // A tagged release needs its date in the changelog heading, not "unreleased".
   if (tag && !read('CHANGELOG.md').split(/\r?\n/).some((l) => /^## \[[^\]]+\] - \d{4}-\d{2}-\d{2}$/.test(l) && l.startsWith(`## [${v}]`))) {
     problems.push(`CHANGELOG.md heading for ${v} needs a release date ("## [${v}] - YYYY-MM-DD") before tagging`);

@@ -1,0 +1,65 @@
+name: Agent integration
+description: A problem with an AI agent integration, or results from the live verification checklist.
+labels: [agents]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Results from [docs/VERIFICATION.md](https://github.com/sabbirsami/stretchproof/blob/main/docs/VERIFICATION.md) are very welcome, whether every check passed or not.
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options:
+        - Claude Code
+        - Codex CLI
+        - Cursor
+        - GitHub Copilot CLI
+        - GitHub Copilot cloud agent
+        - GitHub Copilot in VS Code
+        - Gemini CLI
+        - OpenCode
+        - Another Agent Skills client
+    validations:
+      required: true
+  - type: input
+    id: agent-version
+    attributes:
+      label: Agent version
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this?
+      options:
+        - A problem
+        - Verification checklist results
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: For a problem, what you did, what you expected and what happened. For checklist results, the result of each numbered check (✓ / ✖ / not run) and notes.
+    validations:
+      required: true
+  - type: textarea
+    id: install
+    attributes:
+      label: How you installed it
+      description: Plugin install, `stretchproof setup <agent>` (with flags), or by hand. Include the CLI install (project dependency, global, checkout).
+    validations:
+      required: true
+  - type: textarea
+    id: hook-output
+    attributes:
+      label: Hook or skill output
+      description: Any stretchproof message the agent showed, and the agent's hook log if it has one.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: stretchproof version, OS and Node version
+    validations:
+      required: true

@@ -1,0 +1,65 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If stretchproof reported a layout problem that is not one, or missed one, please use the **False positive** or **Missed layout bug** form instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and full output
+      description: The exact command you ran and everything it printed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`npx stretchproof doctor --format json`"
+      description: Run it in the same project, with the URL you scanned.
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: stretchproof version
+      placeholder: "npx stretchproof --version"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS and Node version
+      placeholder: "macOS 15.4, Node 22.12.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Where did you run it?
+      options:
+        - CLI or CI (no agent)
+        - Claude Code
+        - Codex CLI
+        - Cursor
+        - GitHub Copilot
+        - Gemini CLI
+        - OpenCode
+        - Another Agent Skills client
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Framework, config file, agent version, screenshots.

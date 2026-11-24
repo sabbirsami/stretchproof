@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/sabbirsami/stretchproof/security/advisories/new
+    about: Please report security problems privately, never in a public issue. See SECURITY.md.
+  - name: Troubleshooting guide
+    url: https://github.com/sabbirsami/stretchproof/blob/main/docs/TROUBLESHOOTING.md
+    about: Missing Chromium, unreachable servers, a silent guard, skills not showing. Run `npx stretchproof doctor` first.
