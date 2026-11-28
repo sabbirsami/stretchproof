@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPTS = {
   scan: ['sp.mjs'],
-  fix: ['sp.mjs', 'guard.mjs', 'guard-lib.mjs', 'guard-agents.mjs', 'local-url.mjs'],
+  fix: ['sp.mjs', 'guard.mjs', 'guard-lib.mjs', 'guard-agents.mjs', 'local-url.mjs', 'fix-session.mjs', 'opencode-gate.mjs'],
 };
 
 function listFiles(dir) {

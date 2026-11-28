@@ -2,6 +2,7 @@ import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { loadConfigReport } from '../config/load.ts';
+import { isLocalUrl } from '../../plugin/scripts/local-url.mjs';
 
 export interface DoctorCheck {
   name: string;
@@ -14,10 +15,73 @@ export interface DoctorOptions {
   project: string;
   url?: string;
   version: string;
+  /** Refuse a non-local URL and never contact a non-local address, as `scan --local-only` does. */
+  localOnly?: boolean;
+  /** Test seam. */
+  fetchImpl?: typeof fetch;
+}
+
+const MAX_REDIRECTS = 5;
+
+/**
+ * The `server` check. Redirects are followed by hand, one hop at a time: from a local address only to
+ * other local addresses, from any other address only within the same origin. Doctor never contacts
+ * a host the user did not name, and never reaches the local network from a remote redirect.
+ */
+export async function checkServer(target: string, { localOnly = false, fetchImpl = fetch }: { localOnly?: boolean; fetchImpl?: typeof fetch } = {}): Promise<DoctorCheck> {
+  let url: URL;
+  try {
+    url = new URL(target);
+  } catch {
+    return { name: 'server', status: 'fail', detail: `${target} is not a URL`, fix: 'Use a full URL such as http://localhost:3000.' };
+  }
+  const local = isLocalUrl(url.href);
+  if (localOnly && !local) {
+    return { name: 'server', status: 'fail', detail: `${target} is not a local address (--local-only); nothing was requested`, fix: 'Use localhost, *.localhost, a loopback or a private network address.' };
+  }
+  const note = local ? '' : ' (not local: the guard and --local-only scans skip it)';
+  const start = url;
+  const hops: string[] = [];
+  for (let i = 0; ; i++) {
+    let res: Response;
+    try {
+      res = await fetchImpl(url, { signal: AbortSignal.timeout(3000), redirect: 'manual' });
+    } catch {
+      const where = hops.length ? `${target} redirects to ${url.href}, which` : target;
+      return { name: 'server', status: 'warn', detail: `${where} is not reachable`, fix: 'Start your dev server, then scan.' };
+    }
+    const location = res.headers.get('location');
+    if (res.status < 300 || res.status >= 400 || !location) {
+      const via = hops.length ? ` after ${hops.length} redirect${hops.length === 1 ? '' : 's'} (${[start.href, ...hops].join(' → ')})` : '';
+      return { name: 'server', status: res.status < 500 ? 'ok' : 'warn', detail: `${target} answered ${res.status}${via}${note}` };
+    }
+    let next: URL;
+    try {
+      next = new URL(location, url);
+    } catch {
+      return { name: 'server', status: 'warn', detail: `${url.href} redirects to an invalid location (${location})` };
+    }
+    hops.push(next.href);
+    // From a local address, follow only local hops; from any other address, only same-origin hops.
+    if (local && !isLocalUrl(next.href)) {
+      // A local server sending the browser elsewhere: scans with --local-only and the guard block this hop.
+      return {
+        name: 'server',
+        status: localOnly ? 'fail' : 'warn',
+        detail: `${url.href} redirects to ${next.href}, which is not local; not followed`,
+        fix: 'Scan the final local address directly (set baseUrl to it). Scans with --local-only, and the guard, block this redirect.',
+      };
+    }
+    if (!local && next.origin !== start.origin) {
+      return { name: 'server', status: 'warn', detail: `${url.href} redirects to another host (${next.href}); not followed`, fix: 'Point doctor and scan at the final address.' };
+    }
+    if (i + 1 >= MAX_REDIRECTS) return { name: 'server', status: 'warn', detail: `${target} redirected more than ${MAX_REDIRECTS} times`, fix: 'Check the server for a redirect loop.' };
+    url = next;
+  }
 }
 
 /** Environment checks behind `stretchproof doctor`. A `fail` means scans cannot work as configured. */
-export async function runDoctor({ project, url, version }: DoctorOptions): Promise<DoctorCheck[]> {
+export async function runDoctor({ project, url, version, localOnly = false, fetchImpl }: DoctorOptions): Promise<DoctorCheck[]> {
   const checks: DoctorCheck[] = [];
   const major = Number(process.versions.node.split('.')[0]);
   checks.push(
@@ -58,12 +122,7 @@ export async function runDoctor({ project, url, version }: DoctorOptions): Promi
   if (!target) {
     checks.push({ name: 'server', status: 'warn', detail: 'no URL known', fix: 'Pass a URL (stretchproof doctor http://localhost:3000) or set baseUrl in stretchproof.config.json.' });
   } else {
-    try {
-      const res = await fetch(target, { signal: AbortSignal.timeout(3000) });
-      checks.push({ name: 'server', status: res.status < 500 ? 'ok' : 'warn', detail: `${target} answered ${res.status}` });
-    } catch {
-      checks.push({ name: 'server', status: 'warn', detail: `${target} is not reachable`, fix: 'Start your dev server, then scan.' });
-    }
+    checks.push(await checkServer(target, { localOnly, fetchImpl }));
   }
 
   try {

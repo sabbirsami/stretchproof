@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +30,7 @@ describe('skills', () => {
     const dir = fresh();
     setup({ project: dir, agent: 'generic', skillsSource: SKILLS });
     for (const s of ['stretchproof-scan', 'stretchproof-fix']) expect(existsSync(join(dir, '.agents/skills', s, 'SKILL.md'))).toBe(true);
-    for (const f of ['sp.mjs', 'guard.mjs', 'guard-lib.mjs', 'guard-agents.mjs', 'local-url.mjs']) expect(existsSync(join(dir, '.agents/skills/stretchproof-fix/scripts', f))).toBe(true);
+    for (const f of ['sp.mjs', 'guard.mjs', 'guard-lib.mjs', 'guard-agents.mjs', 'local-url.mjs', 'fix-session.mjs', 'opencode-gate.mjs']) expect(existsSync(join(dir, '.agents/skills/stretchproof-fix/scripts', f))).toBe(true);
     expect(existsSync(join(dir, '.cursor'))).toBe(false);
   });
 
@@ -202,6 +203,55 @@ describe('opencode', () => {
     expect(readFileSync(join(dir, '.opencode/commands/stretchproof-fix.md'), 'utf8')).toBe('my own command');
     expect(r.changes).toContainEqual(expect.objectContaining({ action: 'skip', path: join(dir, '.opencode/commands/stretchproof-fix.md') }));
     expect(r.next.join('\n')).toMatch(/guard is not available in OpenCode/);
+  });
+
+  const PLUGIN = '.opencode/plugins/stretchproof.js';
+
+  test('installs the checkpoint gate plugin, which loads the gate from the installed skill', async () => {
+    const dir = fresh();
+    const r = setup({ project: dir, agent: 'opencode', skillsSource: SKILLS });
+    expect(r.next.join('\n')).toMatch(/refuses edits made without a checkpoint and dev-server restarts/);
+    const text = readFileSync(join(dir, PLUGIN), 'utf8');
+    expect(text).toContain('Installed by stretchproof setup');
+    // One export only: OpenCode treats every export of a plugin file as a plugin.
+    expect(text.match(/^export /gm)).toHaveLength(1);
+    const mod = await import(pathToFileURL(join(dir, PLUGIN)).href);
+    const hooks = await mod.StretchproofCheckpointGate({ directory: dir, worktree: dir });
+    expect(Object.keys(hooks).sort()).toEqual(['command.execute.before', 'tool.execute.after', 'tool.execute.before']);
+    // Prove it is wired to this project: once the fix skill is loaded, an unprotected edit is refused.
+    await hooks['tool.execute.before']({ tool: 'skill', sessionID: 's', callID: 'c' }, { args: { name: 'stretchproof-fix' } });
+    writeFileSync(join(dir, 'index.html'), '<h1>x</h1>');
+    await expect(hooks['tool.execute.before']({ tool: 'edit', sessionID: 's', callID: 'c' }, { args: { filePath: join(dir, 'index.html') } })).rejects.toThrow(/save a checkpoint before editing index\.html/);
+  });
+
+  test('the plugin stays out of the way when the skill is gone', async () => {
+    const dir = fresh();
+    setup({ project: dir, agent: 'opencode', skillsSource: SKILLS });
+    rmSync(join(dir, '.agents'), { recursive: true });
+    const mod = await import(`${pathToFileURL(join(dir, PLUGIN)).href}?gone`);
+    expect(await mod.StretchproofCheckpointGate({ directory: dir, worktree: dir })).toEqual({});
+  });
+
+  test('--no-guard leaves the plugin out (and takes an installed one out); a foreign plugin file is kept', () => {
+    const dir = fresh();
+    setup({ project: dir, agent: 'opencode', skillsSource: SKILLS });
+    const r = setup({ project: dir, agent: 'opencode', guard: false, skillsSource: SKILLS });
+    expect(existsSync(join(dir, PLUGIN))).toBe(false);
+    expect(existsSync(join(dir, '.opencode/commands/stretchproof-fix.md'))).toBe(true);
+    expect(r.next.join('\n')).not.toMatch(/refuses edits/);
+    const other = fresh();
+    write(join(other, PLUGIN), 'export const Mine = async () => ({});');
+    setup({ project: other, agent: 'opencode', skillsSource: SKILLS });
+    expect(readFileSync(join(other, PLUGIN), 'utf8')).toBe('export const Mine = async () => ({});');
+    setup({ project: other, agent: 'opencode', remove: true, skillsSource: SKILLS });
+    expect(readFileSync(join(other, PLUGIN), 'utf8')).toBe('export const Mine = async () => ({});');
+  });
+
+  test('--user installs skills only: no commands, no plugin', () => {
+    const home = fresh();
+    const dir = fresh();
+    setup({ project: dir, agent: 'opencode', user: true, home, skillsSource: SKILLS });
+    expect(readdirSync(dir)).toEqual([]);
   });
 });
 

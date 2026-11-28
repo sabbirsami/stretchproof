@@ -13,15 +13,18 @@ Run the CLI with `node scripts/sp.mjs <command>` (below written as `sp`). The pa
 
 1. URL from, in order: the user's argument, `stretchproof.config.json` `baseUrl`, `.stretchproof/state.json` `baseUrl`.
 2. Otherwise check common dev ports (3000, 5173, 4321, 8080, 4200, 8000) with `curl -s -o /dev/null -w '%{http_code}'` and confirm the page belongs to this project (title or a visible string from the code).
-3. Otherwise start the project's dev script (`dev`, then `start`) as a background process, wait until the URL answers 200, and remember that you started it.
-4. If Chromium is missing, the CLI says so: run `npx playwright install chromium` once.
+3. **If a server answers, use it exactly as it is.** Never stop, restart, or start a second dev server while one answers, at any point in this workflow: hot-reloading servers pick up edits on their own, and static servers need nothing. A restart is the user's call; ask them.
+4. Only when nothing answers, start the project's dev script (`dev`, then `start`) as a background process, wait until the URL answers 200, and remember that you started it.
+5. If Chromium is missing, the CLI says so: run `npx playwright install chromium` once.
 
 ## 2. Measure
 
 ```
-sp scan <url> --format agent [--routes …]
-cp .stretchproof/last/result.json .stretchproof/before.json
+sp scan <url> --format agent [--routes /,/about]
+sp checkpoint start
 ```
+
+`--routes` takes one comma-separated value with no spaces (`--routes /,/pricing.html`). `checkpoint start` keeps this result as `.stretchproof/before.json` and starts the fix session. From then on, the CLI checks that every source file you change was checkpointed before you changed it (in OpenCode, a plugin refuses the edit outright).
 
 Each line is one issue group: severity, rule, `id=`, routes, failing width range (with Tailwind breakpoint names when the project uses Tailwind), selector, evidence, likely source file, a cause hint, and the message.
 
@@ -43,12 +46,13 @@ Work most severe first; within a severity, shared components first. Several grou
 For each safe group, with a counter `n` starting at 1:
 
 1. **Locate.** Open the `src=` file. Confirm the culprit's classes or text appear there before you edit. If they do not, grep the project for the most distinctive class or the text snippet. Shared components live where the element is defined, not where it is used.
-2. **Checkpoint.** `sp checkpoint save fix-<n> <every file you will touch>`
+2. **Checkpoint, before the first edit.** `sp checkpoint save fix-<n> <every file you will touch>`. No exceptions, even for a one-line change: a checkpoint saved after an edit holds the edited file and cannot undo it.
 3. **Edit minimally**, in the project's existing styling approach. See `references/fix-patterns.md` for each rule and hint.
    - Scope the fix to a real breakpoint of the project, never to a raw tested width: a range of `320–1000px` with the next tested width passing means "below the next breakpoint", not `max-width: 1000px`. `small-text`, `fixed-coverage` and `viewport-meta` are checked below the touch threshold (1024px), so scope those to below `lg` (or the project's 1024 breakpoint).
    - Tailwind is mobile-first: unprefixed classes apply to the smallest screens, `md:` and up restore the wide layout. "below md" means: change the base class, then restore the original at `md:`.
    - Keep the wide-screen result pixel-identical when the bug is only narrow. When it fails at every width, fix it everywhere while keeping the design's intent (position, hierarchy, look).
 4. **Re-check the issue.** After a hot-reloading dev server picks up the edit (about 2 seconds; static servers need no wait), `sp scan --only <id> --from .stretchproof/before.json`. Exit 0 prints `FIXED`. Exit 2 means the route did not load (your edit broke the page, or the server stopped): find out why before going on, never treat it as fixed. If it prints `STILL FAILING`, adjust and re-check; after 3 failed attempts, `sp checkpoint restore fix-<n>` and treat the group as needing a human.
+   - Exit 3 prints `FIXED` followed by `UNPROTECTED <file>` lines: you changed those files without a checkpoint saved first, so stretchproof cannot roll them back. Do not hide it. Tell the user which files (only git can undo them), and checkpoint before every further edit.
 5. **Prove nothing else broke.** `sp scan <url> --routes <every route the edited file affects> --format agent --fail-on none`, then `sp diff .stretchproof/before.json .stretchproof/last/result.json`.
    - A `BROKEN` route (it loaded before and fails now) is a regression: `sp checkpoint restore fix-<n>` unless the server itself stopped.
    - Any `NEW` warning or error that is not explained below: `sp checkpoint restore fix-<n>`, record why, move on.
@@ -92,4 +96,4 @@ Tell the user, briefly:
 - Needs a decision: the design-changing items with your recommendation.
 - Before → after counts from the final diff, and where the HTML report is (`.stretchproof/last/report.html`).
 
-Clean up with `sp checkpoint clear`. If you started the dev server, stop it.
+Finish with `sp checkpoint clear`. It prints a line for the session, then any `UNPROTECTED` files, then ends the session; copy those lines into your report. If you started the dev server yourself (step 1.4), stop it; never stop one you did not start.

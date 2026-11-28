@@ -1,17 +1,19 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser } from 'playwright';
 import { accept, type AcceptedRef, baselineFrom, readRefs, readResult, writeRefs } from '../baseline/files.ts';
 import { listCheckpoints, restoreCheckpoint, saveCheckpoint } from '../baseline/checkpoint.ts';
 import { diffResults, failing } from '../baseline/diff.ts';
-import { sameIssue, toRef } from '../baseline/match.ts';
+import { type IssueRef, sameIssue, toRef } from '../baseline/match.ts';
 import { ALL_RULES, loadConfig, loadConfigReport } from '../config/load.ts';
 import { renderDoctor, runDoctor } from './doctor.ts';
 import { renderSetup, setup, SETUP_AGENTS, type Agent } from './setup.ts';
 // Plain ESM shared with the plugin guard, so both apply the same rule.
 import { isLocalUrl } from '../../plugin/scripts/local-url.mjs';
+// Also plain ESM: the OpenCode checkpoint gate applies the same "edited without a checkpoint" rule.
+import { audit, readSession, SESSION_FILE, unprotectedLines } from '../../plugin/scripts/fix-session.mjs';
 import { enrich } from '../locate/enrich.ts';
 import { renderAgent } from '../report/agent.ts';
 import { rangeText } from '../report/group.ts';
@@ -49,15 +51,17 @@ const HELP = `stretchproof ${VERSION}: sweep a site across viewport widths and r
 
 Usage
   stretchproof scan [url]                  scan routes at every width (url defaults to config or last run)
-  stretchproof routes [url]                list the routes a scan would cover
-  stretchproof doctor [url]                check Node, Chromium, config, server and state (--format json)
+  stretchproof routes [url]                list the routes a scan would cover (--local-only)
+  stretchproof doctor [url]                check Node, Chromium, config, server and state (--format json, --local-only)
   stretchproof setup <agent>               install skills and hooks for cursor, copilot, gemini, opencode or
                                            generic (.agents/skills); claude and codex print plugin commands.
                                            --user, --no-guard, --remove, --dry-run, --force
   stretchproof diff <before.json> <after.json>
   stretchproof baseline [result.json]      accept current issues as the CI baseline (${BASELINE_FILE})
   stretchproof accept <id...> --reason ""   record issues left for a human (${ACCEPTED_FILE})
-  stretchproof checkpoint save <id> <files...> | restore <id> | list | clear   [--project <dir>]
+  stretchproof checkpoint start | save <id> <files...> | restore <id> | status | list | clear   [--project <dir>]
+                                           start begins a fix session (saves .stretchproof/before.json);
+                                           status and clear report files edited without a checkpoint
 
 Scan options
   --routes /,/about       routes to scan (default: config, else discovered, max 10)
@@ -69,7 +73,8 @@ Scan options
   --out <dir>             also write result.json, report.md, report.html and screenshots there
   --fail-on <s>           error | warn | info | none (default error)
   --min-severity <s>      lowest severity to print (default warn)
-  --only <id>             re-check one issue from the last result (exit 0 when fixed)
+  --only <id>             re-check one issue from the last result (exit 0 when fixed, 3 when fixed
+                          but a file was edited during the fix session without a checkpoint)
   --from <result.json>    result file for --only (default .stretchproof/last/result.json)
   --rules a,b             only these rules
   --ignore <selectors>    comma-separated selectors never reported
@@ -95,6 +100,50 @@ function num(v: string | undefined, name: string): number | undefined {
 }
 
 class UsageError extends Error {}
+
+/**
+ * Commands take at most one URL. A second positional is a mistake (often `--routes / /about`
+ * with a space), and ignoring it would silently scan less than asked.
+ */
+function oneUrl(positionals: string[], values: { routes?: string }): string | undefined {
+  const extra = positionals[1];
+  if (extra === undefined) return positionals[0];
+  const hint = extra.startsWith('/') && values.routes !== undefined
+    ? ` (routes are one comma-separated value: --routes ${[values.routes, ...positionals.slice(1)].join(',')})`
+    : /^https?:/.test(extra) ? ' (pass one URL; use --routes for more pages on the same site)' : '';
+  throw new UsageError(`unexpected argument "${extra}"${hint}`);
+}
+
+/** Run an operation whose errors are expected outcomes (a bad path, a missing checkpoint): report them in one line. */
+function expected<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    throw new UsageError((err as Error).message);
+  }
+}
+
+/** Read a result file, turning every way it can be unreadable into a one-line error. */
+function loadResult(path: string, missing = ''): ScanResult {
+  if (!existsSync(path)) throw new UsageError(`${path} not found${missing}`);
+  try {
+    return readResult(path);
+  } catch (err) {
+    if (err instanceof SyntaxError) throw new UsageError(`${path} is not valid JSON (${err.message})`);
+    const e = err as NodeJS.ErrnoException;
+    throw new UsageError(e.code ? `cannot read ${path} (${e.code})` : e.message);
+  }
+}
+
+/** Read the baseline or accepted list, with the same one-line errors. */
+function loadRefs<T extends IssueRef>(path: string): T[] {
+  try {
+    return readRefs<T>(path);
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException;
+    throw new UsageError(err instanceof SyntaxError ? `${path} is not valid JSON (${e.message}); fix it or regenerate it` : `cannot read ${path} (${e.code ?? e.message})`);
+  }
+}
 
 function projectConfig(project: string) {
   try {
@@ -214,7 +263,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
   const state = readState(project);
   const unknownKeys = loadConfigReport(project).unknown;
   if (unknownKeys.length && (values.format ?? 'terminal') === 'terminal') io.err(`stretchproof: ignoring unknown config key(s): ${unknownKeys.join(', ')}`);
-  const baseUrl = positionals[0] ?? config.baseUrl ?? state.baseUrl;
+  const baseUrl = oneUrl(positionals, values) ?? config.baseUrl ?? state.baseUrl;
   if (!baseUrl) throw new UsageError('no URL: pass one (stretchproof scan http://localhost:3000) or set baseUrl in stretchproof.config.json');
   try {
     new URL(baseUrl);
@@ -237,15 +286,14 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
   const maxRoutes = num(values['max-routes'], 'max-routes') ?? config.maxRoutes ?? 10;
 
   // Targeted re-check of a single issue from a previous result.
-  let only: { issue: Issue; widths: number[] } | undefined;
+  let only: { issue: Issue; widths: number[]; from: string; fromMtimeMs: number } | undefined;
   if (values.only) {
     const from = resolve(io.cwd, values.from ?? join(stateDir(project), 'last', 'result.json'));
-    if (!existsSync(from)) throw new UsageError(`--only needs a previous result; ${from} not found`);
-    const prev = readResult(from);
+    const prev = loadResult(from, '; --only needs a previous result (run stretchproof scan first)');
     const issue = prev.issues.find((i) => i.fingerprint === values.only || i.fingerprint.startsWith(values.only!));
     if (!issue) throw new UsageError(`no issue ${values.only} in ${from}`);
     const routeWidths = prev.routes.find((r) => r.route === issue.route)?.widths ?? issue.widths;
-    only = { issue, widths: recheckWidths(issue, routeWidths) };
+    only = { issue, widths: recheckWidths(issue, routeWidths), from, fromMtimeMs: statSync(from).mtimeMs };
     rules = [issue.rule];
   }
 
@@ -292,8 +340,8 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       },
     });
     const enriched = enrich(raw, project);
-    const baselineRefs = readRefs(join(project, BASELINE_FILE));
-    const acceptedRefs = readRefs<AcceptedRef>(join(project, ACCEPTED_FILE));
+    const baselineRefs = loadRefs(join(project, BASELINE_FILE));
+    const acceptedRefs = loadRefs<AcceptedRef>(join(project, ACCEPTED_FILE));
     const known = [...baselineRefs, ...acceptedRefs];
     const result: ScanResult = {
       ...enriched,
@@ -317,9 +365,19 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       }
       const ref = toRef(only.issue);
       const still = result.issues.find((i) => sameIssue(ref, toRef(i)));
-      if (format === 'json') io.out(JSON.stringify({ id: only.issue.fingerprint, fixed: !still, issue: still ?? null }, null, 2));
+      // Was every file edited since the fix session started (or since the --from result was written)
+      // checkpointed first? In a fix session this is part of the verdict; outside one it is a note.
+      const session = readSession(project);
+      const { unprotected } = audit(project, session ? session.startedAtMs : only.fromMtimeMs);
+      if (format === 'json') io.out(JSON.stringify({ id: only.issue.fingerprint, fixed: !still, issue: still ?? null, unprotected }, null, 2));
       else if (still) io.out(`STILL FAILING ${still.rule} id=${only.issue.fingerprint} at ${rangeText(still.ranges)}: ${still.message}`);
       else io.out(`FIXED ${only.issue.rule} id=${only.issue.fingerprint} (checked ${only.widths.length} widths on ${only.issue.route})`);
+      if (unprotected.length && session) {
+        if (format !== 'json') for (const line of unprotectedLines(unprotected)) io.out(line);
+        if (!still) return 3;
+      } else if (unprotected.length) {
+        io.err(`stretchproof: note: no checkpoint covers ${unprotected.map((u) => u.file).join(', ')}, changed since ${relative(project, only.from) || only.from} was written`);
+      }
       return still ? 1 : 0;
     }
 
@@ -349,8 +407,8 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
 }
 
 async function cmdDoctor(args: string[], io: Io): Promise<number> {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { project: { type: 'string' }, format: { type: 'string' } } });
-  const checks = await runDoctor({ project: resolve(io.cwd, values.project ?? '.'), url: positionals[0], version: VERSION });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { project: { type: 'string' }, format: { type: 'string' }, 'local-only': { type: 'boolean' } } });
+  const checks = await runDoctor({ project: resolve(io.cwd, values.project ?? '.'), url: oneUrl(positionals, {}), version: VERSION, localOnly: Boolean(values['local-only']) });
   io.out(values.format === 'json' ? JSON.stringify(checks, null, 2) : renderDoctor(checks));
   return checks.some((c) => c.status === 'fail') ? 1 : 0;
 }
@@ -383,18 +441,20 @@ function cmdSetup(args: string[], io: Io): number {
 }
 
 async function cmdRoutes(args: string[], io: Io): Promise<number> {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { 'max-routes': { type: 'string' }, project: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { 'max-routes': { type: 'string' }, project: { type: 'string' }, 'local-only': { type: 'boolean' } } });
   const project = resolve(io.cwd, values.project ?? '.');
   const config = projectConfig(project);
-  const baseUrl = positionals[0] ?? config.baseUrl ?? readState(project).baseUrl;
+  const baseUrl = oneUrl(positionals, {}) ?? config.baseUrl ?? readState(project).baseUrl;
   if (!baseUrl) throw new UsageError('no URL given');
+  const localOnly = Boolean(values['local-only']);
+  if (localOnly && !isLocalUrl(baseUrl)) throw new UsageError(`--local-only: ${baseUrl} is not a local address (localhost, *.localhost, loopback or a private network IP)`);
   if (config.routes?.length) {
     io.out(config.routes.join('\n'));
     return 0;
   }
   const browser = await launch(io);
   try {
-    io.out((await discoverRoutes(browser, baseUrl, project, num(values['max-routes'], 'max-routes') ?? config.maxRoutes ?? 10)).join('\n'));
+    io.out((await discoverRoutes(browser, baseUrl, project, num(values['max-routes'], 'max-routes') ?? config.maxRoutes ?? 10, localOnly)).join('\n'));
     return 0;
   } finally {
     await browser.close();
@@ -404,7 +464,7 @@ async function cmdRoutes(args: string[], io: Io): Promise<number> {
 function cmdDiff(args: string[], io: Io): number {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { format: { type: 'string' }, 'min-severity': { type: 'string' } } });
   if (positionals.length !== 2) throw new UsageError('usage: stretchproof diff <before.json> <after.json>');
-  const [a, b] = positionals.map((p) => readResult(resolve(io.cwd, p)));
+  const [a, b] = positionals.map((p) => loadResult(resolve(io.cwd, p)));
   const d = diffResults(a, b, (values['min-severity'] ?? 'warn') as Severity);
   if (values.format === 'json') {
     const brief = (i: Issue) => ({ id: i.fingerprint, rule: i.rule, severity: i.severity, route: i.route, ranges: i.ranges, selector: i.selector, message: i.message });
@@ -423,8 +483,7 @@ function cmdBaseline(args: string[], io: Io): number {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { out: { type: 'string' }, project: { type: 'string' } } });
   const project = resolve(io.cwd, values.project ?? '.');
   const from = resolve(io.cwd, positionals[0] ?? join(stateDir(project), 'last', 'result.json'));
-  if (!existsSync(from)) throw new UsageError(`${from} not found; run stretchproof scan first`);
-  const entries = baselineFrom(readResult(from));
+  const entries = baselineFrom(loadResult(from, '; run stretchproof scan first'));
   const out = resolve(io.cwd, values.out ?? join(project, BASELINE_FILE));
   writeRefs(out, entries);
   io.out(`baseline: ${entries.length} issue(s) written to ${out}`);
@@ -436,44 +495,80 @@ function cmdAccept(args: string[], io: Io): number {
   if (!positionals.length) throw new UsageError('usage: stretchproof accept <id...> --reason "why"');
   if (!values.reason) throw new UsageError('--reason is required so the next person knows why');
   const project = resolve(io.cwd, values.project ?? '.');
-  const result = readResult(resolve(io.cwd, values.from ?? join(stateDir(project), 'last', 'result.json')));
+  const from = resolve(io.cwd, values.from ?? join(stateDir(project), 'last', 'result.json'));
+  const result = loadResult(from, '; run stretchproof scan first');
   const picked = positionals.map((id) => {
     const i = result.issues.find((x) => x.fingerprint === id || x.fingerprint.startsWith(id));
-    if (!i) throw new UsageError(`no issue ${id} in the last result`);
+    if (!i) throw new UsageError(`no issue ${id} in ${relative(project, from) || from}`);
     return i;
   });
   const path = join(project, ACCEPTED_FILE);
-  writeRefs(path, accept(readRefs<AcceptedRef>(path), picked, values.reason));
+  writeRefs(path, accept(loadRefs<AcceptedRef>(path), picked, values.reason));
   io.out(`accepted ${picked.length} issue(s) in ${path}`);
   return 0;
 }
 
 function cmdCheckpoint(args: string[], io: Io): number {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { project: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { project: { type: 'string' }, from: { type: 'string' } } });
   const [sub, id, ...files] = positionals;
   const project = resolve(io.cwd, values.project ?? '.');
+  const sessionPath = join(stateDir(project), SESSION_FILE);
+  if (sub === 'start') {
+    // Begin a fix: keep the issues as they are now, and from here on every edited file needs a checkpoint saved first.
+    const from = resolve(io.cwd, values.from ?? join(stateDir(project), 'last', 'result.json'));
+    const before = join(stateDir(project), 'before.json');
+    const result = loadResult(from, '; run stretchproof scan first');
+    mkdirSync(stateDir(project), { recursive: true });
+    if (!existsSync(join(stateDir(project), '.gitignore'))) writeFileSync(join(stateDir(project), '.gitignore'), '*\n');
+    if (resolve(from) !== resolve(before)) copyFileSync(from, before);
+    writeFileSync(sessionPath, `${JSON.stringify({ startedAt: new Date().toISOString(), before: '.stretchproof/before.json' }, null, 2)}\n`);
+    io.out(`fix session started: ${result.issues.length} issue(s) kept in .stretchproof/before.json. Save a checkpoint before every edit: stretchproof checkpoint save <id> <files...>`);
+    return 0;
+  }
+  if (sub === 'status') {
+    const session = readSession(project);
+    if (!session) {
+      io.out('no fix session (start one with: stretchproof checkpoint start)');
+      return 0;
+    }
+    const lines = sessionReport(project, session);
+    io.out(lines.text);
+    return lines.unprotected ? 3 : 0;
+  }
   if (sub === 'save') {
     if (!id || !files.length) throw new UsageError('usage: stretchproof checkpoint save <id> <files...>');
-    const m = saveCheckpoint(project, id, files.map((f) => resolve(io.cwd, f)));
+    const m = expected(() => saveCheckpoint(project, id, files.map((f) => resolve(io.cwd, f))));
     io.out(`checkpoint ${id}: saved ${m.files.length} file(s)`);
     return 0;
   }
   if (sub === 'restore') {
     if (!id) throw new UsageError('usage: stretchproof checkpoint restore <id>');
-    const m = restoreCheckpoint(project, id);
+    const m = expected(() => restoreCheckpoint(project, id));
     io.out(`checkpoint ${id}: restored ${m.files.map((f) => f.path).join(', ')}`);
     return 0;
   }
   if (sub === 'clear') {
+    // The fix skill's last step: report how the session went before its checkpoints are gone.
+    const session = readSession(project);
+    if (session) io.out(sessionReport(project, session).text);
     rmSync(join(project, '.stretchproof', 'checkpoints'), { recursive: true, force: true });
-    io.out('checkpoints cleared');
+    rmSync(sessionPath, { force: true });
+    io.out(session ? 'checkpoints cleared; fix session ended' : 'checkpoints cleared');
     return 0;
   }
   if (sub === 'list') {
     io.out(listCheckpoints(project).join('\n'));
     return 0;
   }
-  throw new UsageError('usage: stretchproof checkpoint save|restore|list|clear [--project <dir>]');
+  throw new UsageError('usage: stretchproof checkpoint start|save|restore|status|list|clear [--project <dir>]');
+}
+
+function sessionReport(project: string, session: { startedAt: string; startedAtMs: number }): { text: string; unprotected: number } {
+  const a = audit(project, session.startedAtMs);
+  const lines = [`fix session since ${session.startedAt}: ${a.checkpoints} checkpoint(s), ${a.changed.length} source file(s) changed`];
+  if (a.unprotected.length) lines.push(...unprotectedLines(a.unprotected));
+  else if (a.changed.length) lines.push('every changed file was checkpointed before it was edited');
+  return { text: lines.join('\n'), unprotected: a.unprotected.length };
 }
 
 export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
@@ -515,7 +610,9 @@ export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
       io.err(`stretchproof: ${(err as Error).message}`);
       return 2;
     }
-    io.err(`stretchproof: ${(err as Error).stack ?? err}`);
+    // Unexpected: one line by default, the stack trace on request (for bug reports).
+    io.err(`stretchproof: ${process.env.STRETCHPROOF_DEBUG ? ((err as Error).stack ?? err) : ((err as Error).message ?? err)}`);
+    if (!process.env.STRETCHPROOF_DEBUG) io.err('stretchproof: run again with STRETCHPROOF_DEBUG=1 for the stack trace, and include it in a bug report');
     return 2;
   }
 }

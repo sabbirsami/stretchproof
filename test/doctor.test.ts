@@ -1,6 +1,9 @@
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { checkServer } from '../src/cli/doctor.ts';
 import { run } from '../src/cli/index.ts';
 import { captureIo } from './helpers/io.ts';
 import { FIXTURES, serveDir, type StaticServer } from './helpers/server.ts';
@@ -56,4 +59,65 @@ test('leaves no files behind', async () => {
   await run(['doctor', 'http://127.0.0.1:9'], io);
   const { readdirSync } = await import('node:fs');
   expect(readdirSync(io.cwd)).toEqual([]);
+});
+
+describe('server check: redirects and --local-only', () => {
+  let redirector: Server;
+  let base = '';
+  beforeAll(async () => {
+    // /a → /b (local, followed); /out → a remote host (never followed); /loop → itself.
+    redirector = createServer((req, res) => {
+      const to: Record<string, string> = { '/a': '/b', '/out': 'http://example.com/', '/loop': '/loop' };
+      const location = to[req.url ?? ''];
+      if (location) res.writeHead(302, { location }).end();
+      else res.writeHead(200).end('ok');
+    });
+    await new Promise<void>((r) => redirector.listen(0, '127.0.0.1', r));
+    base = `http://127.0.0.1:${(redirector.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((r) => redirector.close(() => r())));
+
+  test('follows local redirects and says so', async () => {
+    const c = await checkServer(`${base}/a`);
+    expect(c).toMatchObject({ status: 'ok' });
+    expect(c.detail).toBe(`${base}/a answered 200 after 1 redirect (${base}/a → ${base}/b)`);
+  });
+
+  test('never follows a local server to a non-local host', async () => {
+    const spy = vi.fn(fetch);
+    const c = await checkServer(`${base}/out`, { fetchImpl: spy });
+    expect(c).toMatchObject({ status: 'warn', detail: `${base}/out redirects to http://example.com/, which is not local; not followed` });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((await checkServer(`${base}/out`, { localOnly: true })).status).toBe('fail');
+  });
+
+  test('--local-only refuses a non-local URL without requesting it', async () => {
+    const spy = vi.fn(fetch);
+    const c = await checkServer('https://example.com', { localOnly: true, fetchImpl: spy });
+    expect(c).toMatchObject({ status: 'fail', detail: 'https://example.com is not a local address (--local-only); nothing was requested' });
+    expect(spy).not.toHaveBeenCalled();
+    const io = captureIo();
+    expect(await run(['doctor', 'https://example.com', '--local-only'], io)).toBe(1);
+    expect(io.stdout.join('\n')).toMatch(/✖ server: https:\/\/example\.com is not a local address/);
+  });
+
+  test('a remote URL is followed only within its own origin, never into the local network', async () => {
+    const answers: Record<string, Response> = {
+      'https://staging.example.com/': new Response(null, { status: 301, headers: { location: '/home' } }),
+      'https://staging.example.com/home': new Response(null, { status: 302, headers: { location: 'http://192.168.1.1/admin' } }),
+    };
+    const spy = vi.fn(async (u: string | URL | Request) => answers[String(u)]);
+    const c = await checkServer('https://staging.example.com/', { fetchImpl: spy as unknown as typeof fetch });
+    expect(c).toMatchObject({ status: 'warn', detail: 'https://staging.example.com/home redirects to another host (http://192.168.1.1/admin); not followed' });
+    expect(spy.mock.calls.map((c) => String(c[0]))).toEqual(['https://staging.example.com/', 'https://staging.example.com/home']);
+  });
+
+  test('a non-local URL that answers says the guard skips it', async () => {
+    const fake = (async () => new Response('ok')) as unknown as typeof fetch;
+    expect((await checkServer('https://staging.example.com/', { fetchImpl: fake })).detail).toMatch(/answered 200 \(not local: the guard and --local-only scans skip it\)$/);
+  });
+
+  test('stops after a redirect loop', async () => {
+    expect(await checkServer(`${base}/loop`)).toMatchObject({ status: 'warn', detail: `${base}/loop redirected more than 5 times` });
+  });
 });

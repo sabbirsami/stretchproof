@@ -136,6 +136,31 @@ function hookEdits(project: string, agent: Agent, add: boolean): FileEdit[] {
   return [];
 }
 
+// OpenCode has no hook that can make the agent keep working after a turn, so it gets no guard.
+// It does let a plugin refuse a tool call before it runs, which is what the checkpoint gate needs.
+// Local plugins: .opencode/plugins/*.js (https://opencode.ai/docs/plugins/, "Discover", checked 2026-11-29;
+// loading confirmed with OpenCode 1.19.3). Every export of a plugin file is taken as a plugin, so the
+// file exports one function; the logic lives in the fix skill's scripts, next to the CLI resolver.
+const OPENCODE_PLUGIN = `// ${FILE_MARK}: the stretchproof checkpoint gate for OpenCode.
+// While the stretchproof-fix skill runs, it refuses edits to files with no checkpoint and dev-server
+// restarts. Re-run \`stretchproof setup opencode\` to update; add --no-guard or --remove to take it out.
+export const StretchproofCheckpointGate = async () => {
+  const root = new URL('../../', import.meta.url);
+  try {
+    const { fileURLToPath } = await import('node:url');
+    const { createGate } = await import(new URL('.agents/skills/stretchproof-fix/scripts/opencode-gate.mjs', root).href);
+    return createGate(fileURLToPath(root));
+  } catch {
+    return {}; // the skill was removed: stay out of the way
+  }
+};
+`;
+
+function pluginEdits(project: string, agent: Agent, add: boolean): FileEdit[] {
+  if (agent !== 'opencode') return [];
+  return [{ path: join(project, '.opencode', 'plugins', 'stretchproof.js'), content: add ? OPENCODE_PLUGIN : null, owned: true }];
+}
+
 const COMMANDS = {
   scan: {
     description: 'Audit responsive layout at every screen width and write a report (no code changes)',
@@ -197,7 +222,11 @@ function nextSteps(agent: Agent, guard: boolean, user: boolean): string[] {
       'In Gemini CLI run /skills reload and /commands reload, then use /stretchproof:scan or /stretchproof:fix.',
       ...(guard ? ['Gemini warns before running new project hooks; approve the stretchproof-guard hooks.'] : []),
     ],
-    opencode: ['OpenCode loads .agents/skills and .opencode/commands: use /stretchproof-scan or /stretchproof-fix.', 'The automatic guard is not available in OpenCode; run the scan after UI changes.'],
+    opencode: [
+      'OpenCode loads .agents/skills and .opencode/commands: use /stretchproof-scan or /stretchproof-fix. Restart OpenCode to load them.',
+      ...(guard ? ['While the fix skill runs, .opencode/plugins/stretchproof.js refuses edits made without a checkpoint and dev-server restarts.'] : []),
+      'The automatic guard is not available in OpenCode; run the scan after UI changes.',
+    ],
     generic: [`Any Agent Skills client that reads ${where} can now use stretchproof-scan and stretchproof-fix.`],
   };
   return [...(byAgent[agent] ?? []), ...(user ? [] : ['Commit the new files so your team gets the same setup. Re-run this command to update; add --remove to uninstall.'])];
@@ -213,6 +242,8 @@ export function setup(o: SetupOptions): SetupResult {
     // --no-guard on a project that already has the guard is an explicit opt-out: take our hooks out.
     ...(projectLevel && HOOK_AGENTS.includes(o.agent) ? hookEdits(o.project, o.agent, add && withGuard) : []),
     ...(projectLevel ? commandEdits(o.project, o.agent, add) : []),
+    // --no-guard also takes the OpenCode checkpoint gate out.
+    ...(projectLevel ? pluginEdits(o.project, o.agent, add && o.guard !== false) : []),
   ];
   const changes: Change[] = [];
   const actions: Array<() => void> = [];
@@ -277,7 +308,7 @@ export function setup(o: SetupOptions): SetupResult {
       }
     }
   }
-  return { changes, next: add ? nextSteps(o.agent, withGuard, Boolean(o.user)) : [] };
+  return { changes, next: add ? nextSteps(o.agent, o.agent === 'opencode' ? o.guard !== false && projectLevel : withGuard, Boolean(o.user)) : [] };
 }
 
 /** Human-readable summary for the CLI. */

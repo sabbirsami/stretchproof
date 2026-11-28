@@ -16,8 +16,8 @@ export interface AcceptedRef extends IssueRef {
 
 export function readRefs<T extends IssueRef = IssueRef>(path: string): T[] {
   if (!existsSync(path)) return [];
-  const data = JSON.parse(readFileSync(path, 'utf8')) as RefFile<T>;
-  return Array.isArray(data.entries) ? data.entries : [];
+  const data = JSON.parse(readFileSync(path, 'utf8')) as RefFile<T> | null;
+  return data && Array.isArray(data.entries) ? data.entries : [];
 }
 
 export function writeRefs<T extends IssueRef>(path: string, entries: T[]): void {
@@ -37,7 +37,9 @@ export function accept(existing: AcceptedRef[], issues: Issue[], reason: string)
 }
 
 export function readResult(path: string): ScanResult {
-  const data = JSON.parse(readFileSync(path, 'utf8')) as ScanResult;
-  if (data.schemaVersion !== 1 || !Array.isArray(data.issues)) throw new Error(`${path} is not a stretchproof result`);
+  const data = JSON.parse(readFileSync(path, 'utf8')) as ScanResult | null;
+  if (!data || typeof data !== 'object' || data.schemaVersion !== 1 || !Array.isArray(data.issues) || !Array.isArray(data.routes)) {
+    throw new Error(`${path} is not a stretchproof result`);
+  }
   return data;
 }
