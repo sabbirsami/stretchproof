@@ -105,9 +105,16 @@ export function fileToRoute(file) {
   return null;
 }
 
-/** First few static page routes declared by the project's file layout ('/' first). */
+/**
+ * First few routes to baseline ('/' first): the config's own routes, then the pages declared by the
+ * project's file layout (top-level HTML files, then framework page folders).
+ */
 export function pageRoutes(projectDir, max = 4) {
   const found = new Set(['/']);
+  const configured = readJson(join(projectDir, 'stretchproof.config.json'), {}).routes;
+  if (Array.isArray(configured)) {
+    for (const r of configured) if (found.size < max && typeof r === 'string' && r.startsWith('/')) found.add(r);
+  }
   const walk = (dir, depth) => {
     if (depth > 6 || found.size >= max) return;
     let names = [];
@@ -132,6 +139,16 @@ export function pageRoutes(projectDir, max = 4) {
       }
     }
   };
+  let top = [];
+  try {
+    top = readdirSync(projectDir).filter((n) => n.endsWith('.html')).sort();
+  } catch {
+    // unreadable project dir: fall through to '/'
+  }
+  for (const name of top) {
+    const r = found.size < max ? fileToRoute(name) : null;
+    if (r) found.add(r);
+  }
   for (const d of ['app', 'src/app', 'pages', 'src/pages', 'src/routes']) walk(d, 0);
   return [...found].slice(0, max);
 }
@@ -182,7 +199,7 @@ export function blockReason(issues) {
     return `- ${i.severity} ${i.rule} on ${i.route} at ${rangeText(i.ranges)}${i.breakpoint ? ` (${i.breakpoint})` : ''}: ${i.message} [${i.selector}]${src ? ` — likely ${src.file}${src.line ? `:${src.line}` : ''}` : ''} (id ${i.fingerprint})`;
   });
   const more = issues.length > 8 ? `\n…and ${issues.length - 8} more.` : '';
-  return `stretchproof: your edits introduced ${issues.length} responsive layout issue${issues.length === 1 ? '' : 's'}:\n${lines.join('\n')}${more}\nFix them at the source (no overflow-x: hidden on html/body). If one is intentional, run \`stretchproof accept <id> --reason "…"\`.`;
+  return `stretchproof: your edits introduced ${issues.length} responsive layout issue${issues.length === 1 ? '' : 's'}:\n${lines.join('\n')}${more}\nFix them at the source (no overflow-x: hidden on html/body). If one is intentional, run \`npx stretchproof accept <id> --reason "…"\`.`;
 }
 
 /**

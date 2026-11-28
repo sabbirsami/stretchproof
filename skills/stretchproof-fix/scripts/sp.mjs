@@ -81,6 +81,11 @@ export function resolveCli(cwd, env = process.env, platform = process.platform) 
 
 const UNSAFE_FOR_CMD = /["%!^&|<>\r\n]/;
 
+/** False when cmd.exe would parse these arguments (the Windows npx.cmd fallback) and one could run a command. */
+export function safeForCli(cli, args) {
+  return !cli.shell || !args.some((a) => UNSAFE_FOR_CMD.test(String(a)));
+}
+
 export function run(args, cwd, env = process.env) {
   const cli = resolveCli(cwd, env);
   if (!cli.compatible) {
@@ -88,7 +93,7 @@ export function run(args, cwd, env = process.env) {
       `stretchproof: found ${cli.version ?? 'an unknown version'} at ${cli.entry}, but this skill expects ${CLI_RANGE}. Install a matching version: npm i -D stretchproof@${CLI_RANGE}\n`,
     );
   }
-  if (cli.shell && args.some((a) => UNSAFE_FOR_CMD.test(a))) {
+  if (!safeForCli(cli, args)) {
     process.stderr.write('stretchproof: an argument contains characters cmd.exe would interpret; install stretchproof in the project (npm i -D stretchproof) and retry.\n');
     return 2;
   }

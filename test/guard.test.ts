@@ -66,6 +66,19 @@ describe('changed UI files', () => {
     expect(guard.routesFor(['app/about/page.tsx'], ['/x'])).toEqual(['/about']);
     expect(guard.routesFor(['components/Header.tsx'], ['/about', '/shop'])).toEqual(['/', '/about', '/shop']);
   });
+
+  test('baseline routes: configured routes first, then top-level HTML pages, then framework pages', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sp-guard-'));
+    writeFileSync(join(dir, 'index.html'), '<h1>home</h1>');
+    writeFileSync(join(dir, 'pricing.html'), '<h1>pricing</h1>');
+    expect(guard.pageRoutes(dir, 4)).toEqual(['/', '/pricing.html']);
+    writeFileSync(join(dir, 'stretchproof.config.json'), JSON.stringify({ routes: ['/docs', 'https://x.test/a', '/docs'] }));
+    expect(guard.pageRoutes(dir, 4)).toEqual(['/', '/docs', '/pricing.html']);
+    mkdirSync(join(dir, 'app/about'), { recursive: true });
+    writeFileSync(join(dir, 'app/about/page.tsx'), 'export default () => null\n');
+    expect(guard.pageRoutes(dir, 4)).toEqual(['/', '/docs', '/pricing.html', '/about']);
+    expect(guard.pageRoutes(dir, 2)).toEqual(['/', '/docs']);
+  });
 });
 
 describe('Stop hook', () => {
@@ -211,6 +224,28 @@ describe('end to end', () => {
       await server.close();
     }
   }, 180_000);
+
+  test('session-start after compaction keeps the session state; a fresh start resets it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sp-compact-'));
+    const data = join(dir, '.data');
+    const file = join(data, 'sessions', 'c1.json');
+    mkdirSync(join(data, 'sessions'), { recursive: true });
+    const kept = { blocks: 1, startedAt: 123, lastCheckAt: 456, baseline: { '/': [] }, routes: ['/'] };
+    writeFileSync(file, JSON.stringify(kept));
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_PLUGIN_DATA: data };
+    const start = (source: string) =>
+      new Promise<void>((resolve) => {
+        const child = spawn(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), 'session-start'], { env });
+        child.on('close', () => resolve());
+        child.stdin.end(JSON.stringify({ session_id: 'c1', cwd: dir, hook_event_name: 'SessionStart', source }));
+      });
+    await start('compact');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(kept);
+    await start('startup');
+    const fresh = JSON.parse(readFileSync(file, 'utf8'));
+    expect(fresh.blocks).toBe(0);
+    expect(fresh.startedAt).toBeGreaterThan(123);
+  }, 30_000);
 
   test('--detach returns at once and the detached baseline lands in the session state', async () => {
     const { serveDir } = await import('./helpers/server.ts');

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-ignore - plain ESM script
-import { resolveCli, satisfies } from '../plugin/scripts/sp.mjs';
+import { resolveCli, safeForCli, satisfies } from '../plugin/scripts/sp.mjs';
 
 function fakePackage(dir: string, version: string) {
   mkdirSync(join(dir, 'dist'), { recursive: true });
@@ -69,6 +69,25 @@ describe('resolveCli', () => {
   test('falls back to npx with the pinned range; hooks never download', () => {
     expect(resolveCli(tmp(), empty, 'linux')).toMatchObject({ cmd: 'npx', pre: ['-y', 'stretchproof@^0.1'], via: 'npx' });
     expect(resolveCli(tmp(), { ...empty, STRETCHPROOF_NO_INSTALL: '1' }, 'linux')).toMatchObject({ pre: ['--no-install', 'stretchproof@^0.1'], via: 'npx-cache' });
+  });
+});
+
+describe('safeForCli', () => {
+  test('anything goes when no shell parses the arguments', () => {
+    expect(safeForCli({ cmd: 'npx', pre: [] }, ['http://localhost:3000/?x&calc'])).toBe(true);
+  });
+
+  test('cmd.exe metacharacters are refused when a shell runs the CLI', () => {
+    const cli = { cmd: 'npx.cmd', pre: [], shell: true };
+    expect(safeForCli(cli, ['scan', 'http://localhost:3000/', '--routes', '/,/about'])).toBe(true);
+    for (const bad of ['http://localhost:3000/?x&calc', '/a|b', 'C:\\A&B\\site', '%PATH%', '"x', '/a^b', '/a<b', '/!x!']) {
+      expect(safeForCli(cli, ['scan', bad])).toBe(false);
+    }
+  });
+
+  test('the guard checks its arguments before running the CLI through a shell', () => {
+    const src = readFileSync(join(process.cwd(), 'plugin/scripts/guard.mjs'), 'utf8');
+    expect(src).toMatch(/if \(!safeForCli\(cli, args\)\) return null;/);
   });
 });
 
