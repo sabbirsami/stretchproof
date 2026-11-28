@@ -10,7 +10,7 @@ There are four integration levels:
 
 - **Native plugin.** The agent installs stretchproof from this repository as a plugin: skills and guard hooks in one step.
 - **Skills + hooks via `setup`.** `npx stretchproof setup <agent>` copies the skills into the project and adds the guard to the agent's hook config.
-- **Skills only.** The agent gets the scan and fix skills (and, where supported, slash commands), but no automatic guard.
+- **Skills only.** The agent gets the scan and fix skills (and, where supported, slash commands), but no automatic guard. OpenCode also gets a checkpoint gate plugin.
 - **CLI only.** No agent: run the CLI yourself or in CI.
 
 | Agent | Level | Skills | Automatic guard | Install |
@@ -20,7 +20,7 @@ There are four integration levels:
 | Cursor | Skills + hooks via `setup` | `/stretchproof-scan`, `/stretchproof-fix` | Yes (`.cursor/hooks.json` `stop` hook) | `npx stretchproof setup cursor` |
 | GitHub Copilot (CLI, cloud agent, VS Code) | Skills + hooks via `setup` | `stretchproof-scan`, `stretchproof-fix` | Yes in Copilot CLI and the cloud agent (`.github/hooks` `agentStop`); VS Code hooks are in preview | `npx stretchproof setup copilot` |
 | Gemini CLI | Skills + hooks via `setup` | `/stretchproof:scan`, `/stretchproof:fix` | Yes (`AfterAgent` hook), once the folder and hooks are trusted | `npx stretchproof setup gemini` |
-| OpenCode | Skills only (+ commands) | `/stretchproof-scan`, `/stretchproof-fix` | No | `npx stretchproof setup opencode` |
+| OpenCode | Skills only (+ commands, checkpoint gate) | `/stretchproof-scan`, `/stretchproof-fix` | No (the checkpoint gate enforces the fix skill's safety rules instead) | `npx stretchproof setup opencode` |
 | Other Agent Skills clients | Skills only | `stretchproof-scan`, `stretchproof-fix` in `.agents/skills` | No | `npx stretchproof setup generic` |
 | Terminal, CI | CLI only | — | — | `npm install --save-dev stretchproof` |
 
@@ -34,6 +34,8 @@ stretchproof is pre-release. Three kinds of evidence exist:
 2. **Real installs (no agent session).** The agent's own CLI installed, listed and removed the integration.
 3. **Live sessions.** A logged-in agent loaded the skills, ran the hooks, and acted on the guard's message. **Done for Claude Code (every check) and OpenCode (scan and fix; it has no guard). Not yet done for Codex, Cursor, Copilot or Gemini CLI.**
 
+The OpenCode checkpoint gate has its own live test against the real OpenCode binary (`test/opencode-live.test.ts`, opt-in): a scripted stand-in for the model drives OpenCode 1.19.3 through an edit without a checkpoint, a checkpoint, the same edit, and `npm run dev`. OpenCode loaded the plugin, refused the first edit and the server restart, passed both refusals back to the model, and allowed the edit once the checkpoint existed.
+
 | Agent | Real install | Live session with guard | Notes |
 |---|---|---|---|
 | Claude Code | ✓ 2.1.76: plugin validated, installed, uninstalled | ✓ 2.1.76, 2026-11-28: baseline, block on a new issue only, silence on non-UI edits and with `STRETCHPROOF_GUARD=off`, the two-block cap, scan and fix skills | Claude Code did not set `CLAUDE_PLUGIN_DATA`, so the guard kept its state in the temp folder. |
@@ -41,7 +43,7 @@ stretchproof is pre-release. Three kinds of evidence exist:
 | Cursor | **not tested** | not yet | No Cursor install was available. Skills and hooks follow Cursor's documentation; the hook input and output are tested against its documented contract only. |
 | GitHub Copilot CLI | ✓ 1.0.114: skills listed, plugin installed and removed | not yet | Cloud agent and VS Code not tested. |
 | Gemini CLI | ✓ 0.70.0: skills listed, both hooks registered, removal | not yet | A live session needs a Gemini API key or Vertex AI: on 2026-11-28, Gemini CLI 0.71.1 refused a personal Google login ("no longer supported for Gemini Code Assist for individuals"). |
-| OpenCode | ✓ 1.19.3: skills and commands loaded, removal | — (no guard) | Live session 2026-11-28 with a free model: `/stretchproof-scan` found the known error and `/stretchproof-fix` fixed it (confirmed by a separate scan), though that model skipped the skill's checkpoint step. |
+| OpenCode | ✓ 1.19.3: skills and commands loaded, removal | — (no guard) | Live session 2026-11-28 with a free model: `/stretchproof-scan` found the known error and `/stretchproof-fix` fixed it (confirmed by a separate scan), but the model skipped the checkpoint step and restarted the dev server. The checkpoint gate added since then refuses both, shown against OpenCode 1.19.3 with a scripted model (2026-11-29). A rerun of the fix skill with a stronger model is still to do: OpenCode's free models hit their usage limit. |
 | Other Agent Skills clients | Skills pass `skills-ref` | — (no guard) | Antigravity CLI and others not tested. |
 
 The step-by-step checklist for a live session, and its results log, are in [VERIFICATION.md](VERIFICATION.md). Until an agent's row there is complete, treat its guard as expected to work but unproven.
@@ -63,8 +65,13 @@ The step-by-step checklist for a live session, and its results log, are in [VERI
 - **Safety rules.** These live in the shared `fix` skill, so they cannot drift between agents:
   - Fix one root cause at a time.
   - Checkpoint before every edit, and revert any fix that breaks another width.
+  - Never stop or restart a dev server that is already running.
   - Never hide the symptom.
   - Propose design-changing fixes instead of applying them.
+- **Checks on the safety rules.** Skill text is an instruction, and a weak model can skip a step. So the checkpoint rule is also checked by the tools:
+  - **Every agent:** the fix skill starts a fix session with `stretchproof checkpoint start`. From then on, `scan --only` exits 3 and prints `UNPROTECTED <file>` for any source file changed without a checkpoint saved first, and `checkpoint clear` prints the same at the end. An agent can still skip the step, but not silently. See [CLI-REFERENCE.md](CLI-REFERENCE.md#checkpoint).
+  - **OpenCode:** a plugin refuses the edit before it happens, and refuses dev-server restarts (see [OpenCode](#opencode)).
+  - Claude Code, Codex, Cursor, Copilot and Gemini CLI also have hooks that run before a tool call. A gate like OpenCode's is not built for them yet.
 
 ## The automatic guard
 
@@ -131,7 +138,25 @@ Things to know:
 
 ### OpenCode
 
-`setup opencode` writes the skills and `/stretchproof-scan` and `/stretchproof-fix` commands in `.opencode/commands/`. OpenCode's only hook mechanism is a JavaScript plugin, and its documented API has no way to make the agent continue after a check. So stretchproof does not ship an OpenCode guard: run the scan skill after UI changes.
+`setup opencode` writes the skills, `/stretchproof-scan` and `/stretchproof-fix` commands in `.opencode/commands/`, and a checkpoint gate plugin in `.opencode/plugins/stretchproof.js`.
+
+**No guard.** OpenCode's hooks are JavaScript plugins, and their API has no way to make the agent continue after a check. So stretchproof does not ship an OpenCode guard: run the scan skill after UI changes.
+
+**The checkpoint gate.** A plugin can refuse a tool call before it runs (`tool.execute.before`), and the gate uses that to make two of the fix skill's rules hard rules while the fix is running:
+
+- **An edit or write to a source file is refused until a checkpoint lists that file.** Only checkpoints saved after the fix started count. The refusal reaches the model with the exact command to run, for example `node ".../stretchproof-fix/scripts/sp.mjs" checkpoint save fix-1 pricing.html`.
+- **A shell command that would stop, restart or start a dev server is refused while the project's known local dev server answers.** This covers `kill`, `pkill`, `npx kill-port`, `npm run dev`, `vite`, `next dev`, `node serve.mjs` and similar. A server the agent started itself, because none was running, can still be stopped.
+
+The gate switches on when the fix skill is in use in an OpenCode session: the `/stretchproof-fix` command, the skill being loaded or its `SKILL.md` read, the skill's `sp.mjs` being run, or a `checkpoint start` during the session. It switches off after `checkpoint clear`, the skill's last step. Outside a fix it does nothing.
+
+Some details:
+
+- It never edits files.
+- Its only network request is to the project's local dev server (1.5 s, no redirects), made only when a server command is about to run during a fix.
+- `STRETCHPROOF_GUARD=off` turns it off; `setup opencode --no-guard` leaves it out.
+- OpenCode adds its own `.opencode/package.json`, `node_modules/` and `.gitignore` the first time it loads a project plugin. `setup --remove` leaves those files alone.
+
+The hook names and arguments come from OpenCode's plugin types (`@opencode-ai/plugin` 1.19.3), and loading from `.opencode/plugins/` from OpenCode's plugin docs, both checked 2026-11-29. Refusal by throwing was confirmed against OpenCode 1.19.3.
 
 ### Other Agent Skills clients
 

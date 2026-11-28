@@ -60,7 +60,7 @@ Copilot CLI can also install the plugin, which brings the two skills but not the
 | Cursor | `.agents/skills/stretchproof-{scan,fix}/`, guard hooks in `.cursor/hooks.json` |
 | GitHub Copilot | `.agents/skills/stretchproof-{scan,fix}/`, `.github/hooks/stretchproof.json` |
 | Gemini CLI | `.agents/skills/stretchproof-{scan,fix}/`, guard hooks in `.gemini/settings.json`, `.gemini/commands/stretchproof/{scan,fix}.toml` |
-| OpenCode | `.agents/skills/stretchproof-{scan,fix}/`, `.opencode/commands/stretchproof-{scan,fix}.md` |
+| OpenCode | `.agents/skills/stretchproof-{scan,fix}/`, `.opencode/commands/stretchproof-{scan,fix}.md`, checkpoint gate plugin `.opencode/plugins/stretchproof.js` ([what it does](AI-AGENTS.md#opencode)) |
 | generic | `.agents/skills/stretchproof-{scan,fix}/` |
 
 Commit these files so your team and CI get the same setup.
@@ -68,10 +68,10 @@ Commit these files so your team and CI get the same setup.
 | Option | Effect |
 |---|---|
 | `--dry-run` | List what would change and write nothing. |
-| `--no-guard` | Install skills and commands only. On a project that already has the guard, removes its hooks. |
+| `--no-guard` | Install skills and commands only. On a project that already has the guard, removes its hooks. For OpenCode, leaves out the checkpoint gate plugin (or removes it). |
 | `--user` | Install skills to `~/.agents/skills` for every project on this machine. No hooks or commands. |
 | `--remove` | Remove what stretchproof installed and nothing else. |
-| `--force` | Overwrite a `stretchproof-*` skill or command file, or `.github/hooks/stretchproof.json`, that stretchproof did not install. |
+| `--force` | Overwrite a `stretchproof-*` skill or command file, `.github/hooks/stretchproof.json` or `.opencode/plugins/stretchproof.js`, that stretchproof did not install. |
 | `--project <dir>` | Target another directory instead of the current one. |
 
 `setup` is safe to run on an existing project:

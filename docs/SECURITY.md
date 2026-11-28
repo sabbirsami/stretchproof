@@ -42,6 +42,7 @@ Everything runs locally with your user's permissions. None of it needs an accoun
 | Reports you asked for | the `--out <dir>` folder | `scan --out` |
 | Baseline and accepted lists | `stretchproof.baseline.json`, `stretchproof.accepted.json` (or `baseline --out`) | `baseline`, `accept` |
 | File copies for rollback | `.stretchproof/checkpoints/<id>/` | `checkpoint save` |
+| Fix session (start time) and the result it began from | `.stretchproof/fix-session.json`, `.stretchproof/before.json` | `checkpoint start` (`checkpoint clear` removes the session file) |
 | Agent integration files | only the paths in [INSTALLATION.md](INSTALLATION.md#what-setup-writes), or `~/.agents/skills/stretchproof-{scan,fix}` with `--user` | `setup` |
 | Guard session state | `<agent's plugin data folder>/sessions/<session>.json` when the agent provides one (`CLAUDE_PLUGIN_DATA` or `PLUGIN_DATA`), else `<temp dir>/stretchproof-guard-<uid>/<agent>/sessions/<session>.json` | the guard |
 
@@ -52,6 +53,7 @@ Notes:
 - **`setup`** writes only inside the project (or `~/.agents/skills` with `--user`). It never rewrites a config file it cannot parse, keeps entries it did not create, and skips files with stretchproof's names that it did not write unless you pass `--force`. `--remove` deletes only its own entries and the folders that become empty.
 - **`checkpoint`** writes only inside the project; see [Rollback guarantees and limits](#rollback-guarantees-and-limits).
 - **`doctor`** writes nothing.
+- **The OpenCode checkpoint gate** writes nothing. It reads `.stretchproof/` (checkpoints, the fix session, the last URL) and `stretchproof.config.json`.
 
 ## Programs run
 
@@ -70,10 +72,11 @@ Notes:
 |---|---|
 | `scan` | The URL you give it and everything that page loads (scripts, styles, fonts, images, API calls), as a browser would. While discovering routes, it also crawls same-origin links. To read breakpoints from stylesheets the page cannot read itself (cross-origin), it requests up to 20 of those stylesheet URLs. |
 | `scan --local-only` | Refuses a URL that is not local, and routes every request through a proxy setting that lets only local hosts through, so requests to any other host fail before leaving the machine, including redirects at any hop. Cross-origin stylesheet requests to non-local hosts are skipped. |
-| `routes` | Like `scan` discovery: the URL, what its pages load, and same-origin links. It has no `--local-only` option. |
-| `doctor` | One HTTP request to the URL (3-second timeout), following redirects. |
+| `routes` | Like `scan` discovery: the URL, what its pages load, and same-origin links. `--local-only` works as for `scan`. |
+| `doctor` | The URL (3-second timeout). It follows redirects itself, at most 5: from a local address only to local addresses, from any other address only within the same origin. Anything else is reported, not requested. With `--local-only`, a non-local URL is not requested at all. |
 | Skill scripts | The npm registry, only when no local or global CLI exists and they fall back to `npx stretchproof@^0.1`. |
 | Guard | Only the project's dev server: first a request that does not follow redirects (1.5-second timeout) to see whether it is up, then a scan with `--local-only`. Nothing at all when no URL is known. |
+| OpenCode checkpoint gate | Only the project's dev server, when it is local, with a request that does not follow redirects (1.5-second timeout), and only when the agent is about to run a server start or stop command during a fix. |
 
 "Local" means `localhost`, `*.localhost`, loopback (`127.0.0.0/8`, `::1`), `0.0.0.0` and `::`, the private IPv4 ranges (`10/8`, `172.16/12`, `192.168/16`), IPv6 unique-local addresses (`fc00::/7`), and IPv4-mapped forms of those. Link-local addresses such as `169.254.169.254` (cloud metadata services) are not local, and no host name other than `localhost` and `*.localhost` counts as local, whatever it resolves to.
 
@@ -92,7 +95,8 @@ Only the guard runs automatically. It runs when a session starts and when the ag
 | Cursor | `.cursor/hooks.json`: `sessionStart`, `stop` | Cursor runs project hooks only in a trusted workspace (from Cursor's documentation; not tested). |
 | GitHub Copilot | `.github/hooks/stretchproof.json`: `sessionStart`, `agentStop` | A file in your repository; the cloud agent reads it from the default branch. Review it like any committed script. |
 | Gemini CLI | `.gemini/settings.json`: `SessionStart`, `AfterAgent` | Gemini ignores project hooks in an untrusted folder and warns before running a new or changed hook. |
-| OpenCode, other clients | none | No hooks are installed. |
+| OpenCode | `.opencode/plugins/stretchproof.js`: the checkpoint gate (refuses tool calls during a fix, never runs anything) | OpenCode loads project plugins on start; review the file like any committed script. |
+| Other clients | none | No hooks are installed. |
 
 What has and has not been verified for each agent is recorded in [AI-AGENTS.md](AI-AGENTS.md#how-it-was-verified).
 
@@ -106,7 +110,12 @@ The fix skill, the same text for every agent, tells the agent to:
 - never edit `node_modules` or build output;
 - save a checkpoint before each fix, prove it with `scan --only <id>`, re-scan and `diff` the affected routes, and restore the checkpoint when anything else broke.
 
-These are instructions to an AI agent, not enforcement. An agent can still make mistakes or ignore them. Review agent changes as you would any other change, and keep your work in version control.
+Most of these are instructions to an AI agent, not enforcement. An agent can still make mistakes or ignore them. The checkpoint rule is also checked:
+
+- On every agent, `scan --only` and `checkpoint clear` report each file changed during a fix session without a checkpoint saved first (`UNPROTECTED`), and `scan --only` then exits 3. This happens after the edit: it makes a skipped checkpoint visible, it does not undo it.
+- On OpenCode, the checkpoint gate refuses such an edit before it happens, and refuses dev-server restarts while the server is up. It only sees OpenCode's own file tools: a file written from a shell command (`sed -i`, `cat >`) is caught by the CLI report, not refused.
+
+Review agent changes as you would any other change, and keep your work in version control.
 
 ## Rollback guarantees and limits
 
@@ -137,7 +146,7 @@ Limits:
 
 ## No telemetry
 
-stretchproof sends no telemetry, analytics or crash reports, and has no server of its own. The only network requests in its own code are the `doctor` check and the guard's reachability check, both to the URL you configured. Everything else is Chromium loading the pages you asked it to scan, and the stylesheet requests described under [Network](#network).
+stretchproof sends no telemetry, analytics or crash reports, and has no server of its own. The only network requests in its own code are the `doctor` check, the guard's reachability check and the OpenCode gate's reachability check, all to the URL you configured. Everything else is Chromium loading the pages you asked it to scan, and the stylesheet requests described under [Network](#network).
 
 ## Hardening in 0.1.0
 

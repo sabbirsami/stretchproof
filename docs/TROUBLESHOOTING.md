@@ -69,6 +69,23 @@ It prints where the CLI came from: `STRETCHPROOF_BIN`, `project`, `path`, `npx` 
 - **Third-party widgets change between runs.** List chat, consent or ad containers under `ignore` in the config.
 - **Guard checks run in local-only mode,** which blocks fonts and images served from other hosts. The guard compares against a baseline taken the same way, so this does not cause false alarms. Its numbers can still differ slightly from a normal scan.
 
+## `UNPROTECTED <file>` or exit code 3
+
+During a fix session (`checkpoint start`), `scan --only`, `checkpoint status` and `checkpoint clear` list every source file that changed without a checkpoint saved first. `scan --only` then exits 3 even though the issue is fixed. stretchproof cannot roll those files back: use git (`git diff <file>`, `git checkout -- <file>`). Checkpoint before the next edit. If the change was not made by the fix (you edited a file in your editor during the session), the line is expected and harmless.
+
+## OpenCode refused an edit or a command
+
+While the fix skill runs, the OpenCode checkpoint gate refuses:
+
+- an edit to a file with no checkpoint (`stretchproof: save a checkpoint before editing …`). Run the command in the message, then retry.
+- a server start or stop while the dev server answers (`stretchproof: the dev server at … is already running`).
+
+To leave the fix mode, run `stretchproof checkpoint clear`. To turn the gate off, start OpenCode with `STRETCHPROOF_GUARD=off`, or run `npx stretchproof setup opencode --no-guard`.
+
+## A stack trace, or "run again with STRETCHPROOF_DEBUG=1"
+
+Expected problems (a missing or corrupt result file, a bad path) are one-line errors. Anything else is a bug: run the command again with `STRETCHPROOF_DEBUG=1` and include the stack trace in an issue.
+
 ## Windows
 
 The resolver runs the CLI with `node` directly. It falls back to `npx.cmd` through a shell only when npm's `npx-cli.js` cannot be found next to `node.exe`. In that case, the skill scripts refuse arguments containing `"`, `%`, `!`, `^`, `&`, `|`, `<` or `>`, and the guard skips its check when the URL, routes or project path contain one; install stretchproof in the project to avoid the fallback.

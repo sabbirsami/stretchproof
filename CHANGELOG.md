@@ -13,11 +13,14 @@ First public release.
 - Ten DOM-measured rules: `page-overflow`, `content-cut-off`, `offscreen-left`, `text-overlap`, `viewport-meta`, `text-clipped`, `target-size`, `image-distortion`, `fixed-coverage`, `small-text`.
 - One issue per root cause with its failing width range, Tailwind breakpoint names, culprit element, evidence, cause hint, likely source file and an annotated screenshot.
 - Terminal, agent, JSON, Markdown and self-contained HTML reports.
-- `baseline`, `accept`, `diff`, `scan --only` and `checkpoint save|restore|list|clear` for CI gates and verified fix loops.
+- `baseline`, `accept`, `diff`, `scan --only` and `checkpoint start|save|restore|status|list|clear` for CI gates and verified fix loops.
 - `diff` reports a route that stopped loading as `BROKEN` (exit 1), and `scan --only` exits 2 instead of reporting `FIXED` when the issue's route no longer loads.
 - Route discovery from Next.js, SvelteKit and Astro file routes plus a same-origin crawl.
-- `doctor` checks Node, Chromium, config, server reachability and state files.
+- `doctor` checks Node, Chromium, config, server reachability and state files. It follows redirects itself: from a local address only to local addresses, from any other address only within the same origin. `doctor --local-only` and `routes --local-only` refuse non-local URLs.
+- Fix sessions: `checkpoint start` keeps the current result and starts a session. Then `scan --only` (exit 3), `checkpoint status` and `checkpoint clear` name every source file changed without a checkpoint saved first.
+- A missing, corrupt or wrong result, baseline or accepted file is a one-line error naming the file (exit 2), not a stack trace, in `diff`, `accept`, `baseline`, `scan` and `checkpoint`. Unexpected errors print a stack trace only with `STRETCHPROOF_DEBUG=1`.
 - Config validation lists every invalid value.
+- `scan`, `routes` and `doctor` refuse a second URL or a stray route (`--routes / /about`) instead of silently ignoring it.
 - `scan --local-only` blocks every non-local request, redirects included.
 
 ### AI agent integrations
@@ -25,6 +28,8 @@ First public release.
 - Codex plugin (portable Agent Plugins manifest and marketplace) with the same skills and guard hooks.
 - Portable Agent Skills (`stretchproof-scan`, `stretchproof-fix`) for Cursor, GitHub Copilot, Gemini CLI, OpenCode and other Agent Skills clients.
 - `stretchproof setup <agent>` installs, updates and removes skills, guard hooks (Cursor, Copilot, Gemini) and slash commands (Gemini, OpenCode).
+- OpenCode checkpoint gate (`.opencode/plugins/stretchproof.js`). While the fix skill runs, it refuses edits to files with no checkpoint and dev-server restarts while the server answers. It was added after a live OpenCode run in which a free model skipped the checkpoint step and restarted the server.
+- The fix and scan skills never stop or restart a dev server that is already answering, and start one only when nothing answers.
 - The guard's session baseline covers `/`, the routes in `stretchproof.config.json` and the project's page files, top-level `*.html` included, so an issue that was there before the session is never blamed on the agent.
 - The guard keeps its session state when Claude Code re-runs `SessionStart` after compacting, so issues introduced before a compaction are still caught and the two-block cap still holds.
 
@@ -35,7 +40,7 @@ First public release.
 
 ### Documentation
 - Guides for installation, usage, the CLI reference, configuration, AI agents, architecture, CI, troubleshooting, the security model, contributing and releasing, with real scan output and screenshots.
-- Each agent's integration level and exactly how it was verified: Claude Code passed the full live checklist, guard included; OpenCode's scan and fix ran in a live session; Codex, Copilot and Gemini CLI were installed but not run in a logged-in session; Cursor has not been tested.
+- Each agent's integration level and exactly how it was verified: Claude Code passed the full live checklist, guard included; OpenCode's scan and fix ran in a live session, and its checkpoint gate was run against OpenCode 1.19.3 with a scripted model; Codex, Copilot and Gemini CLI were installed but not run in a logged-in session; Cursor has not been tested.
 - A live verification checklist per agent, with a small test project (`examples/live-check`) and a results log.
 - Security policy, code of conduct, support guide, issue forms and pull request template.
 

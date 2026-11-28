@@ -129,18 +129,23 @@ The same loop works without an agent:
 
 ```bash
 npx stretchproof scan http://localhost:3000
-cp .stretchproof/last/result.json before.json
+npx stretchproof checkpoint start            # keeps this result as .stretchproof/before.json
 
-# edit your CSS, then re-check just that issue
-npx stretchproof scan --only a7ac6127cb33 --from before.json
+# save the files you are about to edit, edit your CSS, then re-check just that issue
+npx stretchproof checkpoint save landing-fix landing.html styles.css
+npx stretchproof scan --only a7ac6127cb33 --from .stretchproof/before.json
 #   FIXED page-overflow id=a7ac6127cb33 (checked 7 widths on /landing.html)
 #   or STILL FAILING … (exit 1)
 
 # make sure nothing else broke
 npx stretchproof scan http://localhost:3000 --fail-on none
-npx stretchproof diff before.json .stretchproof/last/result.json
+npx stretchproof diff .stretchproof/before.json .stretchproof/last/result.json
 #   fixed 1 · new 0 · unchanged 6
+
+npx stretchproof checkpoint clear            # reports any file edited without a checkpoint, ends the session
 ```
+
+`checkpoint start` is optional by hand, but it is what makes `scan --only` check that every file you changed was checkpointed first: a file that was not is listed as `UNPROTECTED` and the exit code is 3. The fix skill always runs it.
 
 `--only` scans the one route the issue is on, at the widths where it failed plus the tested widths on each side of every failing range. It exits 0 once the issue is gone.
 

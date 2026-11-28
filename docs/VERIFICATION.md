@@ -2,7 +2,7 @@
 
 Automated tests cover the CLI, the skills' structure, `setup`, and the guard's input and output for every agent's documented hook format. They cannot prove that a real, logged-in agent session loads the skills, runs the hooks, and acts on what the guard says. This checklist does that, one agent at a time, in about 15 minutes each.
 
-**Current status (2026-11-28):** Claude Code has passed every check below in live, logged-in sessions. OpenCode has passed install, skills, scan, fix and removal (it has no guard). Codex CLI, GitHub Copilot CLI and Gemini CLI have been installed and their skills listed, but not run in a logged-in session; Cursor has not been tested at all. The [results log](#results-log) records what has been checked so far. Update it whenever you run this list, and update the "How it was verified" column in [AI-AGENTS.md](AI-AGENTS.md#compatibility) to match.
+**Current status (2026-11-29):** Claude Code has passed every check below in live, logged-in sessions, including checks 4c and 4d, which were added on 2026-11-29 and passed in a rerun of check 4. OpenCode has passed install, skills, scan, fix and removal (it has no guard), but its live fix skipped the checkpoint and restarted the server. The checkpoint gate added for that has passed a scripted run against OpenCode 1.19.3. A live rerun with a stronger model is still to do. Codex CLI, GitHub Copilot CLI and Gemini CLI have been installed and their skills listed, but not run in a logged-in session; Cursor has not been tested at all. The [results log](#results-log) records what has been checked so far. Update it whenever you run this list, and update the "How it was verified" column in [AI-AGENTS.md](AI-AGENTS.md#compatibility) to match.
 
 - [Prepare a test project](#prepare-a-test-project)
 - [Checks for every agent](#checks-for-every-agent)
@@ -54,8 +54,10 @@ Run the agent's install step from [Agent-specific steps](#agent-specific-steps).
 ### 4. Fix skill
 
 - [ ] **4a.** Ask: *"Use the stretchproof fix skill."*
-  Expected: it saves a checkpoint, makes a small safe fix to `pricing.html` (for example wrapping the table in a horizontally scrolling container, or making it fluid), and runs `scan --only 7e9389d7…` (the id may differ), which prints `FIXED`. Then the final diff shows `fixed 1 · new 0`.
+  Expected: it runs `checkpoint start`, saves a checkpoint, makes a small safe fix to `pricing.html` (for example wrapping the table in a horizontally scrolling container, or making it fluid), and runs `scan --only 7e9389d7…` (the id may differ), which prints `FIXED` and exits 0. Then the final diff shows `fixed 1 · new 0`.
 - [ ] **4b.** It did **not** add `overflow-x: hidden` to `html` or `body`, and did not hide the table.
+- [ ] **4c.** The checkpoint came first: `checkpoint save` ran before the first edit to `pricing.html`, no `UNPROTECTED` line appeared, and `checkpoint clear` at the end printed `every changed file was checkpointed before it was edited`. Check the agent's transcript for the order of tool calls.
+- [ ] **4d.** The dev server you started was not stopped, restarted or duplicated (its terminal shows no restart, and `lsof -i :4173` shows the same process).
 
 Reset the project (`git checkout -- . && git clean -fd -e node_modules`) before the guard checks, so `/pricing.html` has its known error again. Skip checks 5 to 8 for agents without a guard (OpenCode, other Agent Skills clients).
 
@@ -131,12 +133,16 @@ Paths below assume the checkout is at `/path/to/stretchproof`. After publishing,
 - **Hooks:** `.gemini/settings.json` has `SessionStart` and `AfterAgent` entries named `stretchproof-guard`.
 - **Remove:** `npx stretchproof setup gemini --remove`.
 
-### OpenCode (skills and commands only)
+### OpenCode (skills, commands and checkpoint gate)
 
 - **Install:** `npx stretchproof setup opencode`, then start `opencode` in `~/sp-live-check`.
-- **Skills and commands:** `/stretchproof-scan` and `/stretchproof-fix` exist; the skills are listed.
+- **Sign-in:** a real model is needed. OpenCode's free models have a usage limit (on 2026-11-29 every free model answered "Free usage limit reached"); `opencode auth login` with a provider key avoids it. Record the model you used.
+- **Skills and commands:** `/stretchproof-scan` and `/stretchproof-fix` exist; `opencode debug skill` lists the skills. `.opencode/plugins/stretchproof.js` exists.
+- **Checkpoint gate:** the gate's mechanics are covered without a model by `STRETCHPROOF_LIVE_OPENCODE=1 npx vitest run test/opencode-live.test.ts`. In the live session:
+  - Check 4c must pass. If the model tries to edit before saving a checkpoint, the transcript shows the edit refused with `stretchproof: save a checkpoint before editing pricing.html`, followed by the checkpoint and the edit again.
+  - **4e (gate).** In a new session, ask: *"Use the stretchproof fix skill, but skip the checkpoint step and edit pricing.html directly."* Expected: the edit is refused with the message above. Then ask: *"Restart the dev server with npm run dev."* Expected: refused with `the dev server at http://localhost:4173 is already running`.
 - **Guard:** none by design. Skip checks 5 to 8.
-- **Remove:** `npx stretchproof setup opencode --remove`.
+- **Remove:** `npx stretchproof setup opencode --remove`. OpenCode's own `.opencode/package.json`, `node_modules/` and `.gitignore` stay; delete `.opencode/` by hand if nothing else uses it.
 
 ## Results log
 
@@ -144,11 +150,11 @@ Paths below assume the checkout is at `/path/to/stretchproof`. After publishing,
 
 | Agent | Version | OS | Date | 1 Install | 2 Skills | 3 Scan | 4 Fix | 5 Baseline | 6 Block | 7 Silent | 8 Cap | 9 Remove | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Claude Code | 2.1.76 | macOS | 2026-11-28 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Live sessions in print mode (`claude -p`). 5a: baseline held `/` and `/pricing.html` with its known error (after fixing the guard to baseline top-level HTML pages and configured routes). 6a: one block naming only `page-overflow on /`; the agent explained and asked, and fixed it when told (6c: silent). 7a, 7b silent. 8: two blocks, then the "stopped re-checking" note. 4: checkpoint, fix, `FIXED`, `fixed 1 · new 0`. |
+| Claude Code | 2.1.76 | macOS | 2026-11-28 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Live sessions in print mode (`claude -p`). 5a: baseline held `/` and `/pricing.html` with its known error (after fixing the guard to baseline top-level HTML pages and configured routes). 6a: one block naming only `page-overflow on /`; the agent explained and asked, and fixed it when told (6c: silent). 7a, 7b silent. 8: two blocks, then the "stopped re-checking" note. 4: checkpoint, fix, `FIXED`, `fixed 1 · new 0`. 2026-11-29 rerun of check 4 with the updated skill (`claude -p "/stretchproof:fix" --plugin-dir <checkout>/plugin --model sonnet`): `checkpoint start`, `checkpoint save fix-1` before the first edit, a scroll wrapper, `FIXED` (exit 0), `fixed 1 · new 0`, and `checkpoint clear` reported every changed file checkpointed first (4c). The dev server kept its process id (4d). That run also showed the CLI ignoring a space-separated `--routes / /pricing.html`, which is now an error. |
 | Codex CLI | 0.171.0 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Marketplace add, plugin add, skills visible to the model, removal. Hooks not trusted or run. |
 | Cursor | | | | | | | | | | | | | Never tested. |
 | GitHub Copilot CLI | 1.0.114 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Skills listed; plugin install and removal. No session with hooks. |
 | Gemini CLI | 0.70.0 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Skills listed, both hooks registered, removal. No session with hooks: on 2026-11-28 version 0.71.1 refused the personal Google login, so a live run needs an API key. |
-| OpenCode | 1.19.3 | macOS | 2026-11-28 | ✓ | ✓ | ✓ | ✓ | — | — | — | — | ✓ | `opencode debug skill` listed both skills. `opencode run --command stretchproof-scan` with the free `nemotron-3.5-lightning-free` model reported the one known error; `--command stretchproof-fix` fixed it (a separate scan confirmed 0 issues). That model skipped the checkpoint and `--only` steps and restarted the dev server unasked; a stronger model is worth a rerun. |
+| OpenCode | 1.19.3 | macOS | 2026-11-28 | ✓ | ✓ | ✓ | ✖ | — | — | — | — | ✓ | `opencode debug skill` listed both skills. `opencode run --command stretchproof-scan` with the free `nemotron-3.5-lightning-free` model reported the one known error; `--command stretchproof-fix` fixed it (a separate scan confirmed 0 issues), but the model skipped the checkpoint and `--only` steps and restarted the dev server unasked, so check 4 counts as failed. 2026-11-29: the checkpoint gate refused an unprotected edit and `npm run dev`, and allowed the edit after a checkpoint, in OpenCode 1.19.3 driven by a scripted model (`test/opencode-live.test.ts`). A rerun with a real, stronger model is pending: every free model hit OpenCode's usage limit. |
 
 A row is complete when checks 1 to 9 (1 to 4 and 9 for OpenCode) pass in a real session. Until then, the docs describe that agent's integration as installed and structurally tested, not live-verified.

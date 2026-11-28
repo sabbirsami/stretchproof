@@ -126,7 +126,7 @@ Every agent runs the same CLI and the same two skills. They differ only in how t
 | Cursor | Skills + hooks via `setup` | Yes | **not tested** | not yet |
 | GitHub Copilot | Skills + hooks via `setup` | Yes (CLI and cloud agent; VS Code in preview) | ✓ (CLI) | not yet |
 | Gemini CLI | Skills + hooks via `setup` | Yes, after trusting the folder | ✓ | not yet |
-| OpenCode | Skills + commands via `setup` | No | ✓ | ✓ scan and fix (1.19.3) |
+| OpenCode | Skills + commands via `setup`, plus a checkpoint gate | No | ✓ | ✓ scan and fix (1.19.3); gate shown with a scripted model |
 | Other Agent Skills clients | Skills via `setup generic` | No | spec-validated | — |
 
 Details, caveats and the verification evidence for each agent: [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Install, update and removal commands: [docs/INSTALLATION.md](docs/INSTALLATION.md). The manual checklist for live verification: [docs/VERIFICATION.md](docs/VERIFICATION.md).
@@ -144,6 +144,7 @@ Where a platform supports it, the guard re-checks the pages your agent's edits a
 The fix skill is the same text for every agent, so these rules cannot drift between them:
 
 - **One root cause at a time,** each with a checkpoint of the files it touches.
+- **A skipped checkpoint is never silent.** During a fix, `scan --only` exits 3 and names every file changed without a checkpoint first. On OpenCode, a plugin refuses that edit before it happens, and refuses dev-server restarts.
 - **Proof, not claims.** Each fix is confirmed with `scan --only <id>`, then the affected routes are re-scanned and diffed. A fix that breaks another width is restored from its checkpoint.
 - **Safe fixes only.** Wrapping, `min-width: 0`, fluid widths, `max-width: 100%` on media, scroll wrappers for tables, the viewport tag. Design-changing fixes (a nav becoming a menu button, reordered content, a new type scale) are proposed and recorded with `accept`, never applied silently.
 - **No hiding the symptom.** No `overflow-x: hidden` on the page, no hidden content, no text below 12 px.
@@ -228,6 +229,7 @@ stretchproof answers "does the layout break?". [impeccable](https://github.com/p
 - Live verification of every agent integration ([checklist](docs/VERIFICATION.md)).
 - WebKit and Firefox.
 - A guard for OpenCode, and native plugins for Cursor and Gemini CLI.
+- The OpenCode checkpoint gate for the other agents' pre-tool hooks (Claude Code, Codex, Cursor, Copilot, Gemini CLI).
 - SARIF output for code scanning.
 - An MCP server.
 - Text zoom and text spacing modes (WCAG 1.4.4 and 1.4.12).
