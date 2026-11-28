@@ -1,13 +1,13 @@
 # Contributing
 
-Thanks for helping make layouts hold up at every width. This guide covers how to set up, what makes a good contribution, and what a pull request needs to pass. By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Thanks for helping make layouts hold up at every width. This guide covers how to set up, what makes a good contribution, and what a pull request needs to pass. By taking part you agree to follow the [Code of Conduct](../CODE_OF_CONDUCT.md).
 
 ## The most useful contributions
 
 1. **Real-world false positives and misses.** Open an issue with the "False positive" or "Missed layout bug" form and a minimal HTML page that reproduces it. Each one becomes a test fixture or a benchmark page. This is the best way to make stretchproof more accurate.
-2. **Live verification of an agent integration.** Run the [verification checklist](docs/VERIFICATION.md) for an agent you use and report the results, good or bad.
-3. **New rules.** Follow "Adding a rule" in [docs/rules.md](docs/rules.md#adding-a-rule).
-4. **Fix patterns.** Better guidance for a framework or CSS approach in `plugin/skills/fix/references/fix-patterns.md`.
+2. **Live verification of an agent integration.** Run the [verification checklist](VERIFICATION.md) for an agent you use and report the results, good or bad.
+3. **New rules.** Follow "Adding a rule" in [rules.md](rules.md#adding-a-rule).
+4. **Fix patterns.** Better guidance for a framework or CSS approach in [`plugin/skills/fix/references/fix-patterns.md`](../plugin/skills/fix/references/fix-patterns.md).
 
 For anything larger than a bug fix, open an issue first so we can agree on the approach before you write the code.
 
@@ -26,7 +26,7 @@ npm test                             # builds the detector bundle first
 
 Try the CLI against any local site with `npm run build && node dist/cli.js scan http://localhost:3000`.
 
-How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+How the code is organised, and why skills are generated: [ARCHITECTURE.md](ARCHITECTURE.md). Every command and flag: [CLI-REFERENCE.md](CLI-REFERENCE.md).
 
 ## Commands
 
@@ -40,7 +40,7 @@ How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `npm run check:package` | Packs the tarball and installs it into fresh, existing and global projects (needs network) | When you change what ships, and before a release |
 | `npm run build` | Builds `dist/` | Before trying the CLI by hand |
 
-CI runs all of these on every pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+CI runs all of these on every pull request ([.github/workflows/ci.yml](../.github/workflows/ci.yml)).
 
 ## Ground rules
 
@@ -59,7 +59,7 @@ Every rule change needs:
 
 - a failing and a passing fixture in `test/fixtures/` and cases in `test/rules-*.test.ts`;
 - `npm run bench` still at 90% recall or better, with zero findings on the control pages;
-- an updated entry in [docs/rules.md](docs/rules.md).
+- an updated entry in [rules.md](rules.md).
 
 ## Skills and scripts
 
@@ -71,11 +71,21 @@ Every rule change needs:
 
 - Keep each pull request to one change, with tests.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) style for commit messages: `fix: …`, `feat: …`, `docs: …`, `test: …`, `ci: …`, `build: …`, `chore: …`.
-- Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
+- Add a line under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) for anything a user would notice.
 - Fill in the pull request template. A maintainer reviews every pull request; CI must be green before it is merged.
 
-Releases are made by maintainers; the steps are in [docs/RELEASING.md](docs/RELEASING.md).
+## Versions
+
+stretchproof has one version number for everything that ships. When it changes:
+
+1. Bump `package.json`, `plugin/plugin.json` and `plugin/.claude-plugin/plugin.json` together (`npm version <x.y.z> --no-git-tag-version`, then edit the two plugin manifests).
+2. For a new minor version, update `CLI_RANGE` in `plugin/scripts/sp.mjs` and the skills' `npx stretchproof@^0.x` fallback.
+3. Run `npm run skills` so the generated skills carry the new version.
+4. Add a `## [x.y.z]` section to [CHANGELOG.md](../CHANGELOG.md).
+5. Run `npm run check:versions`.
+
+Releases are made by maintainers; the full steps are in [RELEASING.md](RELEASING.md). Never push, tag or publish without the owner's approval.
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions are licensed under the [MIT License](../LICENSE).

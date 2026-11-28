@@ -11,17 +11,24 @@ stretchproof resizes your site from 320 to 1920 px, measures the real DOM at eve
 <!-- After the first npm release: [![npm](https://img.shields.io/npm/v/stretchproof.svg)](https://www.npmjs.com/package/stretchproof) -->
 
 ```text
-$ npx stretchproof scan http://localhost:3000
+$ npx stretchproof scan http://127.0.0.1:4877 --routes /landing.html
+stretchproof 0.1.0 · http://127.0.0.1:4877 · 1 route · 57 widths (320–1920px) · 6.1s
 
-ERROR page-overflow  /  320–412px (below sm)
-  header > h1.hero-title — <h1> extends 37px past the 360px viewport
+ERROR page-overflow  /landing.html  640–767px
+  nav.nav-links > a:nth-of-type(6) — <a> extends 130px past the 640px viewport
   hint: white-space: nowrap keeps text on one line
-  source: app/page.tsx:8
-  id: 3f9c2a71d0be
+  source: landing.html:15
+  id: a7ac6127cb33
+…
+4 errors, 3 warnings, 6 info
 ```
 
+![Annotated screenshot at 640 px: the nav's last link, "About us", is outlined in red beyond a dashed red line marking the 640 px screen edge.](docs/assets/example-overflow.jpg)
+
+An excerpt of a real scan of the benchmark's [landing page](bench/site/landing.html), with the screenshot stretchproof took of that issue. The full output is in [docs/USAGE.md](docs/USAGE.md#reading-the-output).
+
 > [!IMPORTANT]
-> **Pre-release (0.1).** Not yet published to npm or a plugin marketplace; until then, [install from a checkout](docs/INSTALLATION.md#installing-from-a-local-checkout). The CLI is covered by tests, a benchmark and a clean-install package check. The agent integrations have been installed with each agent's own CLI (except Cursor), but **none has yet been verified in a live, logged-in agent session**. See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
+> **Pre-release (0.1).** Not yet published to npm or a plugin marketplace; until then, [install from a checkout](docs/INSTALLATION.md#installing-from-a-local-checkout). The CLI is covered by tests, a benchmark and a clean-install package check. The agent integrations have been installed with each agent's own CLI (except Cursor), and Claude Code has passed the full live checklist in a logged-in session, guard included. OpenCode's scan and fix ran in a live session; Codex, Cursor, Copilot and Gemini CLI have not yet been run in one. See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
 
 ## Contents
 
@@ -89,7 +96,7 @@ npx stretchproof scan --out report             # self-contained HTML + Markdown 
 npx stretchproof doctor                        # check Node, Chromium, config and server
 ```
 
-Routes come from `--routes`, the config file, or discovery (file-system routes plus a same-origin crawl, 10 pages by default). Exit code `0` means nothing new at or above `--fail-on` (default `error`), `1` means new issues, and `2` means a usage or runtime error. Full reference: [docs/USAGE.md](docs/USAGE.md).
+Routes come from `--routes`, the config file, or discovery (file-system routes plus a same-origin crawl, 10 pages by default). Exit code `0` means nothing new at or above `--fail-on` (default `error`), `1` means new issues, and `2` means a usage or runtime error. Workflows: [docs/USAGE.md](docs/USAGE.md). Every command, flag and exit code: [docs/CLI-REFERENCE.md](docs/CLI-REFERENCE.md).
 
 ### With an AI agent
 
@@ -114,12 +121,12 @@ Every agent runs the same CLI and the same two skills. They differ only in how t
 
 | Agent | Integration | Automatic guard | Real install tested | Live session verified |
 |---|---|---|---|---|
-| Claude Code | Native plugin | Yes | ✓ | not yet |
+| Claude Code | Native plugin | Yes | ✓ | ✓ (2.1.76, guard included) |
 | Codex CLI | Native plugin | Yes, after `/hooks` trust | ✓ | not yet |
 | Cursor | Skills + hooks via `setup` | Yes | **not tested** | not yet |
 | GitHub Copilot | Skills + hooks via `setup` | Yes (CLI and cloud agent; VS Code in preview) | ✓ (CLI) | not yet |
 | Gemini CLI | Skills + hooks via `setup` | Yes, after trusting the folder | ✓ | not yet |
-| OpenCode | Skills + commands via `setup` | No | ✓ | — |
+| OpenCode | Skills + commands via `setup` | No | ✓ | ✓ scan and fix (1.19.3) |
 | Other Agent Skills clients | Skills via `setup generic` | No | spec-validated | — |
 
 Details, caveats and the verification evidence for each agent: [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Install, update and removal commands: [docs/INSTALLATION.md](docs/INSTALLATION.md). The manual checklist for live verification: [docs/VERIFICATION.md](docs/VERIFICATION.md).
@@ -142,7 +149,7 @@ The fix skill is the same text for every agent, so these rules cannot drift betw
 - **No hiding the symptom.** No `overflow-x: hidden` on the page, no hidden content, no text below 12 px.
 - **All-or-nothing restore.** Checkpoint restore validates every file first and refuses symlinks, paths outside the project, malformed manifests and missing file copies.
 
-What stretchproof reads, writes, runs and sends over the network: [SECURITY.md](SECURITY.md#security-model).
+What stretchproof reads, writes, runs and sends over the network: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## How it works
 
@@ -203,7 +210,8 @@ stretchproof answers "does the layout break?". [impeccable](https://github.com/p
 | Guide | What it covers |
 |---|---|
 | [Installation](docs/INSTALLATION.md) | Requirements, the CLI, every agent, installing from a checkout |
-| [Usage](docs/USAGE.md) | Reading output, fixing by hand or with an agent, baselines, reports, command reference |
+| [Usage](docs/USAGE.md) | Reading output, fixing by hand or with an agent, baselines, reports |
+| [CLI reference](docs/CLI-REFERENCE.md) | Every command and flag, defaults, exit codes, environment variables, JSON output |
 | [Configuration](docs/CONFIGURATION.md) | Config file, presets, precedence, environment variables, files written |
 | [AI agents](docs/AI-AGENTS.md) | Integration levels, the guard, per-agent notes, verification status |
 | [Live verification](docs/VERIFICATION.md) | Manual checklist per agent and its results log |
@@ -211,6 +219,9 @@ stretchproof answers "does the layout break?". [impeccable](https://github.com/p
 | [CI](docs/CI.md) | Failing pull requests only on new layout breaks |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Chromium, servers, a silent guard, skills not showing |
 | [Architecture](docs/ARCHITECTURE.md) | How the engine and the integrations fit together |
+| [Security model](docs/SECURITY.md) | What stretchproof reads, writes, runs and contacts; hooks; rollback limits; secrets |
+| [Contributing](docs/CONTRIBUTING.md) | Setting up, tests, rule and skill changes, version bumps |
+| [Releasing](docs/RELEASING.md) | How a maintainer cuts a release |
 
 ## Roadmap
 
@@ -224,7 +235,7 @@ stretchproof answers "does the layout break?". [impeccable](https://github.com/p
 
 ## Contributing
 
-Bug reports with a minimal HTML page are the most valuable contribution: each one becomes a test fixture. See [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Questions go to [SUPPORT.md](SUPPORT.md); security issues to [SECURITY.md](SECURITY.md), never a public issue.
+Bug reports with a minimal HTML page are the most valuable contribution: each one becomes a test fixture. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Questions go to [SUPPORT.md](SUPPORT.md); security issues to [SECURITY.md](SECURITY.md), never a public issue.
 
 ## License
 

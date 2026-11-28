@@ -28,20 +28,20 @@ Update and removal commands are in [INSTALLATION.md](INSTALLATION.md#ai-agents).
 
 ### How it was verified
 
-stretchproof is pre-release. Three kinds of evidence exist, and only the first two have been gathered so far:
+stretchproof is pre-release. Three kinds of evidence exist:
 
 1. **Automated tests (every agent).** The guard script is run as a real process with each platform's documented hook input, and its output is checked against that platform's documented format. This includes a real scan that blocks on a planted bug and passes once it is fixed. `setup` is tested against fresh and existing projects for every agent. The skills pass the official Agent Skills validator, and the plugin manifests pass Claude Code's validator and the Agent Plugins schema.
 2. **Real installs (no agent session).** The agent's own CLI installed, listed and removed the integration.
-3. **Live sessions.** A logged-in agent loaded the skills, ran the hooks, and acted on the guard's message. **Not done for any agent yet.**
+3. **Live sessions.** A logged-in agent loaded the skills, ran the hooks, and acted on the guard's message. **Done for Claude Code (every check) and OpenCode (scan and fix; it has no guard). Not yet done for Codex, Cursor, Copilot or Gemini CLI.**
 
 | Agent | Real install | Live session with guard | Notes |
 |---|---|---|---|
-| Claude Code | ✓ 2.1.76: plugin validated, installed, uninstalled | not yet | |
+| Claude Code | ✓ 2.1.76: plugin validated, installed, uninstalled | ✓ 2.1.76, 2026-11-28: baseline, block on a new issue only, silence on non-UI edits and with `STRETCHPROOF_GUARD=off`, the two-block cap, scan and fix skills | Claude Code did not set `CLAUDE_PLUGIN_DATA`, so the guard kept its state in the temp folder. |
 | Codex CLI | ✓ 0.171.0: marketplace add, install, skills visible to the model, removal | not yet | Hooks not yet trusted and run in a session. |
 | Cursor | **not tested** | not yet | No Cursor install was available. Skills and hooks follow Cursor's documentation; the hook input and output are tested against its documented contract only. |
 | GitHub Copilot CLI | ✓ 1.0.114: skills listed, plugin installed and removed | not yet | Cloud agent and VS Code not tested. |
-| Gemini CLI | ✓ 0.70.0: skills listed, both hooks registered, removal | not yet | |
-| OpenCode | ✓ 1.19.3: skills and commands loaded, removal | — (no guard) | |
+| Gemini CLI | ✓ 0.70.0: skills listed, both hooks registered, removal | not yet | A live session needs a Gemini API key or Vertex AI: on 2026-11-28, Gemini CLI 0.71.1 refused a personal Google login ("no longer supported for Gemini Code Assist for individuals"). |
+| OpenCode | ✓ 1.19.3: skills and commands loaded, removal | — (no guard) | Live session 2026-11-28 with a free model: `/stretchproof-scan` found the known error and `/stretchproof-fix` fixed it (confirmed by a separate scan), though that model skipped the skill's checkpoint step. |
 | Other Agent Skills clients | Skills pass `skills-ref` | — (no guard) | Antigravity CLI and others not tested. |
 
 The step-by-step checklist for a live session, and its results log, are in [VERIFICATION.md](VERIFICATION.md). Until an agent's row there is complete, treat its guard as expected to work but unproven.
@@ -70,14 +70,16 @@ The step-by-step checklist for a live session, and its results log, are in [VERI
 
 When the agent edited UI files during a turn, the guard re-checks the affected pages at a few key widths before the turn ends.
 
-- It compares against what it saw at the start of the session, and against your baseline and accepted lists.
-- Only issues your edits introduced go back to the agent, which then keeps working.
+- **At session start** it takes a quick baseline of up to four routes: `/`, then the `routes` in `stretchproof.config.json`, then top-level `*.html` pages, then static routes from framework page folders (`app/`, `src/app/`, `pages/`, `src/pages/`, `src/routes/`). On agents whose session-start hook would hold up the session (Cursor, Copilot, Gemini CLI), the baseline runs in a background process. When Claude Code re-runs the session-start hook after compacting the conversation, the guard keeps the session's existing baseline and block count.
+- **Before a turn ends** it looks for UI files (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.css`, `.scss`, `.sass`, `.less`, `.mdx`) changed since the last check. A changed page file is checked on its own route; any other change (a shared component or stylesheet) checks `/` and the baselined routes. At most four routes are scanned, with the `quick` preset.
+- It compares against what it saw at the start of the session, and against your baseline and accepted lists. On a route with no session baseline, it reports only issues whose source hint points at a file edited in this turn.
+- Only warnings and errors your edits introduced go back to the agent, which then keeps working.
 - It blocks at most twice per session, then lets the turn end. Claude Code, Codex and Gemini CLI show a note when that happens; Cursor and Copilot hooks have no channel for one, so the guard just stays quiet there.
-- It stays silent when no UI file changed, or when no local dev server is known.
+- It stays silent when no UI file changed or the dev server does not answer. When no dev server is known, or the known one is not local, Claude Code, Codex and Gemini CLI show a one-time note saying so.
 - It never downloads the CLI and never scans a non-local address. Redirects to other hosts are blocked too.
 - Turn it off with `STRETCHPROOF_GUARD=off` (see the Gemini note below), or run `setup <agent> --no-guard`, which installs or keeps the skills and removes the guard hooks.
 
-The dev server it checks comes from `baseUrl` in `stretchproof.config.json`, or from the last scan a skill ran. Only `localhost`, `*.localhost`, loopback and private-network addresses count as local. To allow anything else, set `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment. A setting in the repository cannot do this.
+The dev server it checks comes from `baseUrl` in `stretchproof.config.json`, or else from the last scan run in the project (`.stretchproof/state.json`), whether you or a skill ran it. Only `localhost`, `*.localhost`, loopback and private-network addresses count as local. To allow anything else, set `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment. A setting in the repository cannot do this.
 
 ## Per-agent notes
 
@@ -110,7 +112,7 @@ Cursor runs project hooks from the project root, and only in a trusted workspace
 - The cloud agent reads hooks only from the default branch, so commit the file there.
 - Copilot ends a turn after 8 consecutive blocks whatever the hook says; the guard's own cap is 2.
 - VS Code reads the same file. Its hook support is in preview.
-- The Copilot CLI plugin install (`copilot plugin install stretchproof@stretchproof`) brings the skills but not the guard.
+- The Copilot CLI plugin install (`copilot plugin marketplace add sabbirsami/stretchproof`, then `copilot plugin install stretchproof@stretchproof`) brings the skills but not the guard.
 
 ### Gemini CLI
 

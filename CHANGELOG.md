@@ -25,17 +25,19 @@ First public release.
 - Codex plugin (portable Agent Plugins manifest and marketplace) with the same skills and guard hooks.
 - Portable Agent Skills (`stretchproof-scan`, `stretchproof-fix`) for Cursor, GitHub Copilot, Gemini CLI, OpenCode and other Agent Skills clients.
 - `stretchproof setup <agent>` installs, updates and removes skills, guard hooks (Cursor, Copilot, Gemini) and slash commands (Gemini, OpenCode).
+- The guard's session baseline covers `/`, the routes in `stretchproof.config.json` and the project's page files, top-level `*.html` included, so an issue that was there before the session is never blamed on the agent.
+- The guard keeps its session state when Claude Code re-runs `SessionStart` after compacting, so issues introduced before a compaction are still caught and the two-block cap still holds.
 
 ### Safety
 - Checkpoint restore is all or nothing and refuses symlinks, paths outside the project, malformed manifests and missing file copies.
 - The guard only checks local dev servers and never follows redirects to other hosts.
-- The CLI resolver runs local installs without a shell and reports version mismatches.
+- The CLI resolver runs local installs without a shell and reports version mismatches. On the Windows `npx.cmd` fallback, neither the skill scripts nor the guard pass `cmd.exe` arguments it would interpret, including a config's `baseUrl` and `routes`.
 
 ### Documentation
-- Guides for installation, usage (with a command reference), configuration, AI agents, architecture, CI, troubleshooting and releasing.
-- Each agent's integration level and exactly how it was verified; no agent has yet been verified in a live, logged-in session, and Cursor has not been tested.
+- Guides for installation, usage, the CLI reference, configuration, AI agents, architecture, CI, troubleshooting, the security model, contributing and releasing, with real scan output and screenshots.
+- Each agent's integration level and exactly how it was verified: Claude Code passed the full live checklist, guard included; OpenCode's scan and fix ran in a live session; Codex, Copilot and Gemini CLI were installed but not run in a logged-in session; Cursor has not been tested.
 - A live verification checklist per agent, with a small test project (`examples/live-check`) and a results log.
-- Security policy with the security model, code of conduct, support guide, issue forms and pull request template.
+- Security policy, code of conduct, support guide, issue forms and pull request template.
 
 ### Project and release
 - CI on Linux (Node 22 and 24), macOS and Windows; clean-install package checks on Node 20, 24 and Windows; benchmark, generated-skill, version and dependency audit checks; the official Claude Code and Agent Skills validators.

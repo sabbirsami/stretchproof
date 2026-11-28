@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `npx stretchproof doctor [url]`. It checks Node, Chromium, your config, the server, and the state files, and prints a fix for each problem it finds.
+Start with `npx stretchproof doctor [url]`. It checks Node, Chromium, your config, the server, and the state files, and prints a fix for each problem it finds. Exit codes and error messages for every command are in [CLI-REFERENCE.md](CLI-REFERENCE.md).
 
 ## Chromium is not installed
 
@@ -26,8 +26,9 @@ Every invalid value is listed at once, and the scan exits with code 2. Unknown k
 
 That is the normal state: it only speaks when your edits introduced a new warning or error. If you expected a check, look for one of these:
 
-- **No known dev server.** Set `baseUrl` in `stretchproof.config.json`, or run a scan once so `.stretchproof/state.json` records the URL.
-- **The server is not local.** The guard checks only `localhost`, `*.localhost`, loopback and private-network addresses. To allow another host, set `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment.
+- **No known dev server.** Set `baseUrl` in `stretchproof.config.json`, or run a scan once so `.stretchproof/state.json` records the URL. Claude Code, Codex and Gemini CLI show a one-time note (`stretchproof guard is idle`) in this case.
+- **The dev server is not running.** The guard checks whether it answers first, and stays silent when it does not.
+- **The server is not local.** The guard checks only `localhost`, `*.localhost`, loopback and private-network addresses. To allow another host, set `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment. Claude Code, Codex and Gemini CLI show a one-time note when the guard skips a non-local URL.
 - **No UI file changed.** Only `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.css`, `.scss`, `.sass`, `.less` and `.mdx` edits trigger a check.
 - **The CLI cannot be found without downloading.** The guard never downloads anything. Install stretchproof as a project dependency (`npm install --save-dev stretchproof`) or globally.
 - **The CLI version does not match.** The guard skips a CLI outside `^0.1` (a `STRETCHPROOF_BIN` path is used without a version check). Check with `node .agents/skills/stretchproof-fix/scripts/sp.mjs --which`.
@@ -70,4 +71,4 @@ It prints where the CLI came from: `STRETCHPROOF_BIN`, `project`, `path`, `npx` 
 
 ## Windows
 
-The resolver runs the CLI with `node` directly. It falls back to `npx.cmd` through a shell only when npm's `npx-cli.js` cannot be found next to `node.exe`. In that case, arguments containing `"`, `%`, `!`, `^`, `&`, `|`, `<` or `>` are refused; install stretchproof in the project to avoid the fallback.
+The resolver runs the CLI with `node` directly. It falls back to `npx.cmd` through a shell only when npm's `npx-cli.js` cannot be found next to `node.exe`. In that case, the skill scripts refuse arguments containing `"`, `%`, `!`, `^`, `&`, `|`, `<` or `>`, and the guard skips its check when the URL, routes or project path contain one; install stretchproof in the project to avoid the fallback.

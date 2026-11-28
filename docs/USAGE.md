@@ -1,6 +1,6 @@
 # Usage
 
-This guide covers the CLI on its own and with an AI agent. To install either, see [INSTALLATION.md](INSTALLATION.md). Every option is described in [CONFIGURATION.md](CONFIGURATION.md).
+This guide covers the CLI on its own and with an AI agent. To install either, see [INSTALLATION.md](INSTALLATION.md). Every command and flag is listed in [CLI-REFERENCE.md](CLI-REFERENCE.md), and every config option in [CONFIGURATION.md](CONFIGURATION.md).
 
 - [Your first scan](#your-first-scan)
 - [Reading the output](#reading-the-output)
@@ -10,8 +10,6 @@ This guide covers the CLI on its own and with an AI agent. To install either, se
 - [Reports for reviewers and clients](#reports-for-reviewers-and-clients)
 - [Logged-in pages, monorepos and remote sites](#logged-in-pages-monorepos-and-remote-sites)
 - [Command reference](#command-reference)
-- [Exit codes](#exit-codes)
-- [JSON output](#json-output)
 
 ## Your first scan
 
@@ -28,25 +26,54 @@ If something is wrong with the setup, `npx stretchproof doctor http://localhost:
 
 ## Reading the output
 
-This is an excerpt of real output from the benchmark page in this repository (`bench/site/landing.html`); the full run lists seven issues:
+This is real, unedited output for the benchmark page in this repository ([bench/site/landing.html](../bench/site/landing.html)), which has bugs planted on purpose. The page was served by a small static server and scanned from its own folder, so source hints point at `landing.html`. The first two lines are progress on standard error; the report is on standard output.
 
 ```text
-stretchproof 0.1.0 · http://127.0.0.1:4877 · 1 route · 57 widths (320–1920px) · 6.3s
+$ stretchproof scan http://127.0.0.1:4877 --routes /landing.html
+scanning 1 route of http://127.0.0.1:4877 (standard)…
+  ✓ /landing.html 57 widths, 7 issues (6.1s)
+stretchproof 0.1.0 · http://127.0.0.1:4877 · 1 route · 57 widths (320–1920px) · 6.1s
+
+ERROR page-overflow  /landing.html  320px
+  main.wrap > section:nth-of-type(1) > div.cta-row — 2 children of <div> extend up to 200px past the 320px viewport
+  hint: white-space: nowrap keeps text on one line
+  source: landing.html:17
+  id: 69f043353ca6
 
 ERROR offscreen-left  /landing.html  320–767px
   main.wrap > section:nth-of-type(3) > blockquote.quote — <blockquote> starts 24px left of the viewport, where users cannot scroll
   hint: negative horizontal margin
+  source: landing.html:19
   id: e2c48ea60428
+
+ERROR page-overflow  /landing.html  360–480px
+  main.wrap > section:nth-of-type(1) > div.cta-row > a.btn — <a> extends 160px past the 360px viewport
+  hint: white-space: nowrap keeps text on one line
+  source: landing.html:17
+  id: d9abf8e2f1fb
 
 ERROR page-overflow  /landing.html  640–767px
   nav.nav-links > a:nth-of-type(6) — <a> extends 130px past the 640px viewport
   hint: white-space: nowrap keeps text on one line
+  source: landing.html:15
   id: a7ac6127cb33
 
 WARN  text-clipped  /landing.html  320–1920px
   main.wrap > section.features > div.feature — text in <div> is cut off by 123px (overflow: hidden)
   hint: fixed height with hidden overflow; let the height grow (min-height) at this width
+  source: landing.html:18
   id: 9265a7061624
+
+WARN  viewport-meta  /landing.html  320–1023px
+  head > meta:nth-of-type(2) — viewport meta blocks pinch zoom (width=device-width, initial-scale=1, maximum-scale=1); WCAG 1.4.4 requires zoom to 200%
+  hint: remove user-scalable=no and maximum-scale below 2
+  id: af7da0852419
+
+WARN  fixed-coverage  /landing.html  430–1023px
+  div.consent — fixed <div> covers 60% of the 520×932 screen
+  hint: shrink it on small screens, make it dismissible, or let it scroll with the page
+  source: landing.html:21
+  id: ce1d7132fefa
 
 4 errors, 3 warnings, 6 info
 ```
@@ -63,6 +90,10 @@ Each block is one root cause:
 The same element failing on several routes (a shared header, say) is reported once, as `3 routes (/, /about, /pricing)`. Several identical elements failing together (a repeated card) show `×N` after the rule. In the compact `--format agent` output, the same two cases appear as `route=/(+2)` and `xN`.
 
 Every full scan also writes `.stretchproof/last/` (not with `--no-save`, and not for `--only` re-checks): `result.json`, `report.md`, a self-contained `report.html`, and screenshots of up to 20 warnings and errors at their worst width, with the culprit outlined and the screen edge marked.
+
+This is the screenshot for `a7ac6127cb33` above: at 640 px, the last link of the nav (outlined) sits past the screen edge (dashed line).
+
+![A 640 px wide screenshot of the benchmark landing page. The nav's last link, "About us", is outlined in red to the right of a dashed red line labelled "640px screen edge", showing that it overflows the viewport.](assets/example-overflow.jpg)
 
 ## Fixing issues with an AI agent
 
@@ -102,7 +133,7 @@ cp .stretchproof/last/result.json before.json
 
 # edit your CSS, then re-check just that issue
 npx stretchproof scan --only a7ac6127cb33 --from before.json
-#   FIXED page-overflow id=a7ac6127cb33 (checked 6 widths on /landing.html)
+#   FIXED page-overflow id=a7ac6127cb33 (checked 7 widths on /landing.html)
 #   or STILL FAILING … (exit 1)
 
 # make sure nothing else broke
@@ -143,7 +174,9 @@ For CI, see [CI.md](CI.md).
 npx stretchproof scan http://localhost:3000 --out stretchproof-report
 ```
 
-`stretchproof-report/report.html` is a single file with the screenshots embedded, which you can email or attach to a ticket. `report.md` fits a pull request description or a CI job summary. `--format md|html|json|agent` prints a format to standard output instead of the terminal report.
+`stretchproof-report/report.html` is a single file with the screenshots embedded, which you can email or attach to a ticket. Treat it like the pages it shows: for logged-in pages it can contain private data. `report.md` fits a pull request description or a CI job summary. `--format md|html|json|agent` prints a format to standard output instead of the terminal report.
+
+![The top of a generated report.html: the title "Responsive layout check", counts of 4 errors, 3 warnings and 6 notes, and the first issue card for page-overflow on /landing.html with its width bar from 320 to 1920 px, element, text, hint, source file, id and an annotated screenshot.](assets/example-report.png)
 
 ## Logged-in pages, monorepos and remote sites
 
@@ -153,110 +186,8 @@ npx stretchproof scan http://localhost:3000 --out stretchproof-report
 
 ## Command reference
 
-```text
-stretchproof scan [url]                  scan routes at every width
-stretchproof routes [url]                list the routes a scan would cover
-stretchproof doctor [url]                check Node, Chromium, config, server and state files
-stretchproof setup <agent>               install skills and hooks for an agent
-stretchproof diff <before.json> <after.json>
-stretchproof baseline [result.json]      accept current issues as the CI baseline
-stretchproof accept <id...> --reason ""  record issues left for a human
-stretchproof checkpoint save <id> <files...> | restore <id> | list | clear
-stretchproof --version | --help             (also -v, -h, help)
-```
+Every command, flag, default, exit code and environment variable, and the JSON result format, are in [CLI-REFERENCE.md](CLI-REFERENCE.md). The essentials:
 
-`stretchproof <url>` is short for `stretchproof scan <url>`.
-
-### scan
-
-| Flag | Default | Effect |
-|---|---|---|
-| `--routes /,/about` | config, else discovered | Routes to scan. |
-| `--max-routes <n>` | `10` | Cap for discovered routes. |
-| `--preset quick\|standard\|deep` | `standard` | How many widths to test. |
-| `--min <px>`, `--max <px>` | `320`, `1920` | Width range. |
-| `--touch <px>` | `1024` | Touch and mobile emulation below this width. |
-| `--format terminal\|agent\|json\|md\|html` | `terminal` | Output format on standard output. `agent` is one compact line per issue, for AI agents. |
-| `--out <dir>` | none | Also write `result.json`, `report.md`, `report.html` and screenshots to this folder. |
-| `--fail-on error\|warn\|info\|none` | `error` | Lowest severity that makes the scan exit 1. |
-| `--min-severity error\|warn\|info` | `warn` | Lowest severity shown in the terminal, agent, Markdown and HTML reports (including those written to `.stretchproof/last/` and `--out`). JSON output always contains every issue. |
-| `--only <id>` | none | Re-check one issue from a previous result. Exit 0 when fixed. An id prefix is enough. |
-| `--from <result.json>` | `.stretchproof/last/result.json` | The result `--only` reads. |
-| `--rules a,b` | all | Run only these rules. |
-| `--ignore <selectors>` | none | Comma-separated selectors never reported, added to the config's `ignore`. |
-| `--storage-state <file>` | none | Playwright storage state for logged-in pages, relative to the project root (`--project`). |
-| `--reload` | off | Reload the page at every width instead of resizing it. Slower; for pages that only lay out on load. |
-| `--settle <ms>` | `60` | Extra wait after each resize. |
-| `--concurrency <n>` | `3` | Routes scanned in parallel. |
-| `--project <dir>` | current folder | Project root for the config, state and source hints. |
-| `--no-screenshots` | off | Skip annotated screenshots. |
-| `--no-save` | off | Do not write `.stretchproof/last` or `state.json` (the guard uses this). |
-| `--local-only` | off | Refuse a non-local URL and block every non-local request, redirects included. |
-
-### routes
-
-`stretchproof routes [url] [--max-routes n] [--project dir]` prints one route per line. With `routes` in the config, it prints those.
-
-### doctor
-
-`stretchproof doctor [url] [--format json] [--project dir]` writes nothing. It exits 1 only when a check fails (Node too old, Chromium cannot start, invalid config, unwritable state folder, broken baseline or accepted file). An unreachable server or an unknown config key is a warning.
-
-### setup
-
-`stretchproof setup <cursor|copilot|gemini|opencode|generic|claude|codex>` with `--dry-run`, `--no-guard`, `--user`, `--remove`, `--force` and `--project <dir>`. `claude` and `codex` print the plugin install commands and change nothing. Details: [INSTALLATION.md](INSTALLATION.md#what-setup-writes).
-
-### diff
-
-`stretchproof diff before.json after.json [--format json] [--min-severity s]` lists `FIXED`, `NEW` and `SAME` issues at or above `--min-severity` (default `warn`), and `BROKEN` for a route that loaded in the first scan but failed in the second. It exits 1 when anything is new or broken. Issues on a route that failed in the first scan are not compared.
-
-### baseline and accept
-
-- `stretchproof baseline [result.json] [--out file] [--project dir]` writes every warning and error of the last result to `stretchproof.baseline.json`.
-- `stretchproof accept <id...> --reason "…" [--from result.json] [--project dir]` adds issues to `stretchproof.accepted.json`. A reason is required.
-
-### checkpoint
-
-`stretchproof checkpoint save <id> <files...> | restore <id> | list | clear [--project dir]`. See [Fixing issues by hand](#fixing-issues-by-hand).
-
-## Exit codes
-
-| Code | Meaning |
-|---|---|
-| `0` | Nothing at or above `--fail-on` outside the baseline and accepted list. `--only`: the issue is fixed. `diff`: nothing new or broken. |
-| `1` | New issues at or above `--fail-on`. `--only`: still failing. `diff`: something new, or a route broke. `doctor`: a check failed. |
-| `2` | Usage error, invalid config, Chromium missing, or every route failed to load. `--only`: the issue's route did not load, so nothing could be re-checked. |
-
-## JSON output
-
-`--format json` and `result.json` share one shape, marked `"schemaVersion": 1`. Fields may be added within a schema version; renaming or removing one bumps it.
-
-```text
-{
-  schemaVersion: 1,
-  tool: { name: "stretchproof", version },
-  baseUrl, preset, range: [min, max], touchThreshold, startedAt, durationMs,
-  routes: [{ route, url, widths, flips, durationMs, error?, unreliableWidths? }],
-  issues: [{
-    fingerprint,            // the id
-    groupKey,               // identity across routes (shared components)
-    rule, severity, route, message,
-    selector, structural, domPath, tag, classes, text,
-    ranges: [[from, to]], widths, worstWidth,
-    evidence: { … }, hints: [ … ],
-    source: [{ via, file?, line?, component?, score? }],   // via: react | vue | svelte | astro | search
-    count?, related?, breakpoint?, screenshot?,
-    known?                  // "baseline" | "accepted"
-  }],
-  summary: { error, warn, info, routes, widths }
-}
-```
-
-`flips` are the breakpoint widths found in the page's CSS. `unreliableWidths` are widths where the page was zoomed or laid out wider than the viewport, so measurements there are less certain.
-
-Two commands print smaller JSON documents with `--format json`:
-
-```text
-scan --only <id>:  { id, fixed: boolean, issue: <the issue, or null>, error?: <set when the route did not load> }
-diff:              { fixed: [brief], new: [brief], unchanged: <count>, broken: [{ route, error }] }
-                   brief = { id, rule, severity, route, ranges, selector, message }
-```
+- `stretchproof <url>` is short for `stretchproof scan <url>`.
+- Exit code `0`: nothing at or above `--fail-on` (default `error`) outside the baseline and accepted list. `1`: new issues. `2`: a usage error, an invalid config, missing Chromium, or no route could be loaded.
+- `--format json` and `.stretchproof/last/result.json` share one documented shape, marked `"schemaVersion": 1`.

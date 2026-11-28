@@ -42,45 +42,10 @@ Out of scope: vulnerabilities in Chromium, Playwright, Node or an AI agent itsel
 
 ## Security model
 
-What stretchproof does on your machine, so you can judge the risk.
+The full security model is in [docs/SECURITY.md](docs/SECURITY.md): what stretchproof reads and writes, which programs it runs, which hosts it contacts, the hooks each agent runs and how it asks for consent, what the fix skill may change, the limits of checkpoint rollback, and how to handle secrets. In short:
 
-### What runs
-
-- **The CLI** launches Playwright's Chromium and loads the URL you give it. It runs no other programs and no shell.
-- **The skill scripts** (`scripts/sp.mjs`) run the CLI with `node` directly. If no local or global install exists, skills fall back to `npx stretchproof@^0.1`, which downloads the package from npm. On Windows, when npm's `npx-cli.js` cannot be found, that fallback goes through a shell and refuses arguments containing `" % ! ^ & | < >`.
-- **The guard** is a hook script your agent runs with your user permissions. It runs `git ls-files` to find changed files, the resolved CLI (never downloading it), and, for agents with synchronous start hooks, a detached copy of itself to take the session baseline.
-- **Hooks need your consent** where the agent supports it. Codex asks you to trust them with `/hooks`, Gemini CLI asks for folder trust and approval of new hooks, and Cursor runs project hooks only in a trusted workspace. Claude Code installs them with the plugin you chose to install.
-
-### Network
-
-- A scan requests the URL you give it, everything that page loads, and, when it discovers routes, same-origin links.
-- `--local-only` refuses non-local URLs and blocks every request to a non-local host, including redirects.
-- The guard always scans in local-only mode, so it only contacts `localhost`, `*.localhost`, loopback and private-network addresses. Only `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment changes that; a setting in a repository cannot.
-- `doctor` requests the URL once to see whether it answers.
-- stretchproof sends no telemetry and has no account or server of its own.
-
-### Files
-
-| Writes | Where |
-|---|---|
-| Scan results, reports, screenshots, last URL and routes | `.stretchproof/` in the project (it contains its own `.gitignore`), and `--out <dir>` if you pass it |
-| Baseline and accepted lists | `stretchproof.baseline.json`, `stretchproof.accepted.json` (when you run `baseline` or `accept`) |
-| File copies for rollback | `.stretchproof/checkpoints/` |
-| Agent integration files | Only the paths listed in [INSTALLATION.md](docs/INSTALLATION.md#what-setup-writes), or `~/.agents/skills` with `--user` |
-| Guard session state | The agent's plugin data folder, or a per-user `stretchproof-guard-<uid>` folder (mode `0700`) in the system temp folder (`<uid>` is `user` on Windows) |
-
-Safeguards:
-
-- **Checkpoints** save only regular files inside the project. Restore verifies every file in a checkpoint first, then restores all of them or none. It refuses symlinks, paths that resolve outside the project, malformed manifests and missing file copies. It does not detect a copy whose contents were edited by hand. Checkpoints are file copies, not git commits, and are not a substitute for version control.
-- **`setup`** never rewrites a config file it cannot parse, leaves entries it did not create untouched, and `--remove` deletes only its own entries.
-- **Config files** are validated before use. A repository's config cannot widen what the guard may contact.
-
-### Sensitive data
-
-- `storageState` files contain session cookies. Keep them out of git.
-- Screenshots and HTML reports show the page as rendered. For logged-in pages they can contain personal or confidential data; treat reports like the pages themselves.
-- Scan results include element text snippets and selectors from the page.
-
-### Fixes made by agents
-
-The fix skill instructs agents to apply only safe, mechanical CSS fixes, to checkpoint before each edit, to verify each fix, and to restore the checkpoint when a fix breaks another width. Design-changing fixes are proposed, never applied. These are instructions to an AI agent, which can still make mistakes. Review agent changes as you would any other change, and keep your work in version control.
+- The CLI drives Playwright's Chromium against the URL you give it. It runs no shell and sends no telemetry.
+- The guard hook only re-checks local dev servers (`localhost`, loopback, private networks), never downloads anything, and never edits files. Only `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment lets it contact another host.
+- Results, screenshots and checkpoint copies go to `.stretchproof/` in your project, which ignores itself in git. `setup` writes only the files listed in [INSTALLATION.md](docs/INSTALLATION.md#what-setup-writes).
+- Storage-state files hold session cookies, and screenshots of logged-in pages can show private data: keep both out of git.
+- The fix skill tells agents to apply only safe CSS fixes and to checkpoint, verify and revert each one. Those are instructions to an AI, not enforcement: review agent changes and keep your work in version control.

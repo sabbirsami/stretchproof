@@ -4,7 +4,7 @@ Goal: fail a pull request only when it introduces a new layout break. Existing i
 
 ## 1. Generate the baseline in CI
 
-Fonts and text rendering differ between macOS, Windows and Linux, so a baseline made on a laptop can disagree with CI by a few pixels. Generate it on the same runner image CI uses. Run the workflow once with `--fail-on none` and download the `stretchproof` artifact. It contains `result.json`; turn that into the baseline with `npx stretchproof baseline stretchproof-report/result.json` and commit `stretchproof.baseline.json`. Or run this on a Linux machine:
+Fonts and text rendering differ between macOS, Windows and Linux, so a baseline made on a laptop can disagree with CI by a few pixels. Generate it on the same runner image CI uses. Run the workflow once with `--fail-on none` and download the `stretchproof` artifact. Unzip it into `stretchproof-report/` (the artifact holds that folder's contents, including `result.json`), turn it into the baseline with `npx stretchproof baseline stretchproof-report/result.json`, and commit `stretchproof.baseline.json`. Or run this on a Linux machine:
 
 ```bash
 npx stretchproof scan http://localhost:3000 --fail-on none
@@ -21,7 +21,7 @@ See [examples/github-action.yml](../examples/github-action.yml). The steps:
 3. `npx stretchproof scan http://localhost:3000 --format md --out stretchproof-report --fail-on error`
 4. Append `stretchproof-report/report.md` to the job summary and upload the folder as an artifact. The HTML report inside is self-contained.
 
-Exit code 1 means at least one issue at or above `--fail-on` is in neither `stretchproof.baseline.json` nor `stretchproof.accepted.json`.
+Exit code 1 means at least one issue at or above `--fail-on` is in neither `stretchproof.baseline.json` nor `stretchproof.accepted.json`. Exit code 2 means the scan could not run (for example, no route loaded). All exit codes: [CLI-REFERENCE.md](CLI-REFERENCE.md#exit-codes).
 
 ## 3. Accept intentional ones
 

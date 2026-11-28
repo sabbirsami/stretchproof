@@ -4,7 +4,7 @@
 
 1. `npx stretchproof doctor http://localhost:3000` checks Node, Chromium, your config, the server and the state files, and prints a fix for each problem.
 2. [Troubleshooting](docs/TROUBLESHOOTING.md) covers missing Chromium, unreachable servers, a guard that never speaks, skills that do not show up, and `setup` errors.
-3. The guides: [installation](docs/INSTALLATION.md), [usage](docs/USAGE.md), [configuration](docs/CONFIGURATION.md) and [AI agents](docs/AI-AGENTS.md).
+3. The guides: [installation](docs/INSTALLATION.md), [usage](docs/USAGE.md), the [CLI reference](docs/CLI-REFERENCE.md), [configuration](docs/CONFIGURATION.md), [AI agents](docs/AI-AGENTS.md) and the [security model](docs/SECURITY.md).
 
 ## Ask a question or report a problem
 

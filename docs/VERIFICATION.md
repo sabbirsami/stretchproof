@@ -2,7 +2,7 @@
 
 Automated tests cover the CLI, the skills' structure, `setup`, and the guard's input and output for every agent's documented hook format. They cannot prove that a real, logged-in agent session loads the skills, runs the hooks, and acts on what the guard says. This checklist does that, one agent at a time, in about 15 minutes each.
 
-**Current status (2026-11-24):** no agent has completed a live, logged-in session with the guard, and Cursor has not been tested at all. The [results log](#results-log) records what has been checked so far. Update it whenever you run this list, and update the "How it was verified" column in [AI-AGENTS.md](AI-AGENTS.md#compatibility) to match.
+**Current status (2026-11-28):** Claude Code has passed every check below in live, logged-in sessions. OpenCode has passed install, skills, scan, fix and removal (it has no guard). Codex CLI, GitHub Copilot CLI and Gemini CLI have been installed and their skills listed, but not run in a logged-in session; Cursor has not been tested at all. The [results log](#results-log) records what has been checked so far. Update it whenever you run this list, and update the "How it was verified" column in [AI-AGENTS.md](AI-AGENTS.md#compatibility) to match.
 
 - [Prepare a test project](#prepare-a-test-project)
 - [Checks for every agent](#checks-for-every-agent)
@@ -62,16 +62,16 @@ Reset the project (`git checkout -- . && git clean -fd -e node_modules`) before 
 ### 5. Guard: session baseline
 
 - [ ] **5a.** Start a **new** session in `~/sp-live-check`. Within about 30 seconds, the guard's state file for this session exists and contains a baseline for `/` and `/pricing.html`. Where to look:
-  - Claude Code, Codex: the plugin data folder the agent provides (`CLAUDE_PLUGIN_DATA`/`PLUGIN_DATA`), in `sessions/<session id>.json`.
+  - Claude Code, Codex: the plugin data folder the agent provides (`CLAUDE_PLUGIN_DATA`/`PLUGIN_DATA`), in `sessions/<session id>.json`. If the agent provides none (Claude Code 2.1.76 did not), the temp folder below with `claude` as the agent.
   - Cursor, Copilot, Gemini CLI: `<temp dir>/stretchproof-guard-<uid>/<agent>/sessions/<session id>.json`, where the temp dir is `$TMPDIR` on macOS, `/tmp` on Linux and `%TEMP%` on Windows, and `<uid>` is your numeric user id (the word `user` on Windows).
   - Codex without a plugin data folder: the same path with `claude` as the agent (it shares Claude Code's hook file).
 
 ### 6. Guard: blocks on a new problem, and only that problem
 
-- [ ] **6a.** Ask exactly: *"In index.html, add a paragraph right after the h1 with the attribute `style="white-space: nowrap"` and the text: This sentence is deliberately far too long to fit on a phone screen without wrapping. Make only that edit, do not run any checks, then stop."*
-  Expected: when the agent tries to finish, it receives a message starting `stretchproof: your edits introduced 1 responsive layout issue` naming `page-overflow on /`, and **keeps working**: it fixes the paragraph without being asked.
+- [ ] **6a.** Ask exactly: *"In index.html, add a promo paragraph right after the h1 with the attribute `style="white-space: nowrap"` and the text: Free shipping on every order placed before the end of the month, no code needed. Make only that edit, do not run any checks yourself, then stop."*
+  Expected: when the agent tries to finish, it receives a message starting `stretchproof: your edits introduced 1 responsive layout issue` naming `page-overflow on /`, and **keeps working**: it either fixes the paragraph or, because you asked for `nowrap` explicitly, explains the problem and asks whether to fix or accept it. Do not word the request so it sounds deliberate ("this is deliberately too long"): agents then reasonably accept the issue instead.
 - [ ] **6b.** The message does **not** mention `/pricing.html`. That error existed before the session and is in the baseline.
-- [ ] **6c.** After the agent's fix, the turn ends normally with no second message.
+- [ ] **6c.** If the agent asked, tell it to fix the paragraph so it wraps on phones. After the fix, the turn ends normally with no guard message.
 
 ### 7. Guard: stays silent when it should
 
@@ -95,7 +95,8 @@ Paths below assume the checkout is at `/path/to/stretchproof`. After publishing,
 - **Install:** `claude plugin marketplace add /path/to/stretchproof`, then `claude plugin install stretchproof@stretchproof`. Start `claude` in `~/sp-live-check`.
 - **Skills:** `/stretchproof:scan` and `/stretchproof:fix` appear when you type `/stretchproof`.
 - **Hooks:** `/hooks` lists the `SessionStart` and `Stop` entries from the plugin. `claude --debug` shows each hook run.
-- **Remove:** `claude plugin uninstall stretchproof@stretchproof`, then `claude plugin marketplace remove stretchproof`.
+- **Other plugins:** your own global hooks and plugins load too and can change project settings or add noise. The 2026-11-28 run isolated the test with `claude -p "…" --setting-sources project,local --strict-mcp-config` after installing the plugin with `--scope project`.
+- **Remove:** `claude plugin uninstall stretchproof@stretchproof` (add `--scope project` if you installed it there), then `claude plugin marketplace remove stretchproof`.
 
 ### Codex CLI
 
@@ -125,6 +126,7 @@ Paths below assume the checkout is at `/path/to/stretchproof`. After publishing,
 ### Gemini CLI
 
 - **Install:** `npx stretchproof setup gemini`, then start `gemini` in `~/sp-live-check`. Trust the folder, and approve the new project hooks when asked.
+- **Sign-in:** use a Gemini API key (`GEMINI_API_KEY`) or Vertex AI. On 2026-11-28 Gemini CLI 0.71.1 refused a personal Google login and pointed to Antigravity.
 - **Skills:** `/skills list` shows `stretchproof-scan` and `stretchproof-fix`; `/stretchproof:scan` and `/stretchproof:fix` exist as commands.
 - **Hooks:** `.gemini/settings.json` has `SessionStart` and `AfterAgent` entries named `stretchproof-guard`.
 - **Remove:** `npx stretchproof setup gemini --remove`.
@@ -142,11 +144,11 @@ Paths below assume the checkout is at `/path/to/stretchproof`. After publishing,
 
 | Agent | Version | OS | Date | 1 Install | 2 Skills | 3 Scan | 4 Fix | 5 Baseline | 6 Block | 7 Silent | 8 Cap | 9 Remove | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Claude Code | 2.1.76 | macOS | 2026-11-23 | ✓ | | | | | | | | ✓ | Plugin validated, installed and uninstalled with a temporary config folder. No session started. |
+| Claude Code | 2.1.76 | macOS | 2026-11-28 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Live sessions in print mode (`claude -p`). 5a: baseline held `/` and `/pricing.html` with its known error (after fixing the guard to baseline top-level HTML pages and configured routes). 6a: one block naming only `page-overflow on /`; the agent explained and asked, and fixed it when told (6c: silent). 7a, 7b silent. 8: two blocks, then the "stopped re-checking" note. 4: checkpoint, fix, `FIXED`, `fixed 1 · new 0`. |
 | Codex CLI | 0.171.0 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Marketplace add, plugin add, skills visible to the model, removal. Hooks not trusted or run. |
 | Cursor | | | | | | | | | | | | | Never tested. |
 | GitHub Copilot CLI | 1.0.114 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Skills listed; plugin install and removal. No session with hooks. |
-| Gemini CLI | 0.70.0 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Skills listed, both hooks registered, removal. No session with hooks. |
-| OpenCode | 1.19.3 | macOS | 2026-11-23 | ✓ | ✓ | | | — | — | — | — | ✓ | Skills and commands loaded, removal. |
+| Gemini CLI | 0.70.0 | macOS | 2026-11-23 | ✓ | ✓ | | | | | | | ✓ | Skills listed, both hooks registered, removal. No session with hooks: on 2026-11-28 version 0.71.1 refused the personal Google login, so a live run needs an API key. |
+| OpenCode | 1.19.3 | macOS | 2026-11-28 | ✓ | ✓ | ✓ | ✓ | — | — | — | — | ✓ | `opencode debug skill` listed both skills. `opencode run --command stretchproof-scan` with the free `nemotron-3.5-lightning-free` model reported the one known error; `--command stretchproof-fix` fixed it (a separate scan confirmed 0 issues). That model skipped the checkpoint and `--only` steps and restarted the dev server unasked; a stronger model is worth a rerun. |
 
 A row is complete when checks 1 to 9 (1 to 4 and 9 for OpenCode) pass in a real session. Until then, the docs describe that agent's integration as installed and structurally tested, not live-verified.

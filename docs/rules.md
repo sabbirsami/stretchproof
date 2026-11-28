@@ -1,6 +1,6 @@
 # Rules
 
-Every rule runs inside the page at each tested width. Findings for the same element merge into one issue with the width ranges where it fails. Severity decides what fails CI (`--fail-on`, default `error`) and what the guard blocks on (warn and error). Info never fails anything.
+Every rule runs inside the page at each tested width. Findings for the same element merge into one issue with the width ranges where it fails. Severity decides what fails CI (`--fail-on`, default `error`) and what the guard blocks on (warn and error). Info fails a scan only with `--fail-on info`, and the guard never blocks on it.
 
 Fix patterns for each rule live in [plugin/skills/fix/references/fix-patterns.md](../plugin/skills/fix/references/fix-patterns.md).
 

@@ -30,7 +30,7 @@ npx stretchproof doctor http://localhost:3000
 | Method | Install | Update | Remove |
 |---|---|---|---|
 | Project dependency (recommended) | `npm install --save-dev stretchproof` | `npm install --save-dev stretchproof@latest` | `npm uninstall stretchproof` |
-| One-off, no install | `npx stretchproof scan http://localhost:3000` | always runs the latest `0.x` | nothing to remove |
+| One-off, no install | `npx stretchproof scan http://localhost:3000` | runs the latest published version (npx may reuse a copy it cached earlier; `npx stretchproof@latest` forces a check) | nothing to remove |
 | Global | `npm install --global stretchproof` | `npm install --global stretchproof@latest` | `npm uninstall --global stretchproof` |
 
 A project dependency pins the version for your whole team and CI, and it is what the automatic guard uses without downloading anything. Run it with `npx stretchproof …` or from an npm script.

@@ -42,7 +42,7 @@ Unknown keys are a warning, not an error, because they are usually a typo or an 
 | Key | Type | Default | What it does |
 |---|---|---|---|
 | `baseUrl` | `http(s)` URL | last scanned URL | Site to scan when no URL is passed on the command line. The guard also uses it to find your dev server. |
-| `routes` | array of paths starting with `/` | discovered | Pages to scan. Set this for repeatable CI runs. |
+| `routes` | array of paths starting with `/` | discovered | Pages to scan. Set this for repeatable CI runs. The guard also takes its session-start baseline of the first few of them. |
 | `maxRoutes` | positive integer | `10` | Cap on discovered routes when `routes` is not set. |
 | `preset` | `quick` \| `standard` \| `deep` | `standard` | How many widths to test. See [Width planning and presets](#width-planning-and-presets). |
 | `minWidth` | positive integer (px) | `320` | Narrowest viewport. |
@@ -91,14 +91,14 @@ For each setting, the first of these that is present wins:
 
 `ignore` is the exception: selectors from the config and from `--ignore` are combined. `--rules` replaces `disableRules`.
 
-Options that only exist as flags: `--format`, `--out`, `--min-severity`, `--only`, `--from`, `--rules`, `--reload`, `--no-screenshots`, `--no-save` and `--local-only`. See [USAGE.md](USAGE.md#command-reference).
+Options that only exist as flags: `--format`, `--out`, `--min-severity`, `--only`, `--from`, `--rules`, `--reload`, `--no-screenshots`, `--no-save`, `--local-only` and `--project`. See [CLI-REFERENCE.md](CLI-REFERENCE.md#scan).
 
 ## Environment variables
 
 | Variable | Read by | Effect |
 |---|---|---|
 | `STRETCHPROOF_BIN` | skill scripts, guard | Path to a `dist/cli.js` to use instead of searching. Handy for a local checkout. |
-| `STRETCHPROOF_NO_INSTALL` | skill scripts | `1`: never download the CLI with `npx`; use only an installed or cached copy. The guard always sets it. |
+| `STRETCHPROOF_NO_INSTALL` | skill scripts | Any non-empty value (for example `1`): never download the CLI with `npx`; use only an installed or cached copy. The guard always sets it. |
 | `STRETCHPROOF_GUARD` | guard | `off`: the guard does nothing. |
 | `STRETCHPROOF_GUARD_ALLOW_REMOTE` | guard | `1`: allow the guard to scan a non-local `baseUrl`. Only your own environment can set this; a repository's config cannot. |
 | `NO_COLOR` | CLI | Any value turns off colour in terminal output. |
@@ -116,6 +116,7 @@ Agents set their own variables for hooks (`CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_D
 | `.stretchproof/` | every scan except `--no-save`, and `checkpoint save` | no (it ignores itself) | `state.json` (last URL and routes), `last/` (result.json, report.md, report.html, screenshots), `checkpoints/` (file copies made by the fix skill). |
 | `--out <dir>` | `scan --out` | your choice | The same reports and screenshots as `.stretchproof/last/`, for CI artifacts or a client. |
 | Agent integration files | `stretchproof setup <agent>` | yes | See [INSTALLATION.md](INSTALLATION.md#what-setup-writes). |
+| Guard session state | the guard hooks | not in the project | The agent's plugin data folder, or `<temp dir>/stretchproof-guard-<uid>/<agent>/sessions/`. See [SECURITY.md](SECURITY.md#files-written). |
 
 Whichever command creates `.stretchproof/` first also writes a `.gitignore` with `*` inside it, so the folder stays out of git even if your own `.gitignore` does not mention it.
 
