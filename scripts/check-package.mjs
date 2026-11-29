@@ -126,10 +126,15 @@ if (check(r.status === 0, 'existing project: npm install <tarball>', r.out)) {
     r = sh(npx, ['--no-install', 'stretchproof', 'setup', agent], existing);
     check(r.status === 0, `existing project: setup ${agent}`, r.out);
   }
+  // Re-running setup is the documented update path: it must refresh in place, never duplicate hooks.
+  for (const agent of ['cursor', 'copilot', 'gemini', 'opencode']) {
+    r = sh(npx, ['--no-install', 'stretchproof', 'setup', agent], existing);
+    check(r.status === 0, `existing project: setup ${agent} again (update)`, r.out);
+  }
   const cursor = JSON.parse(readFileSync(join(existing, '.cursor/hooks.json'), 'utf8'));
-  check(cursor.hooks.stop[0].command === './audit.sh' && cursor.hooks.stop.length === 2 && cursor.hooks.afterFileEdit.length === 1, 'existing project: Cursor hooks merged, theirs kept');
+  check(cursor.hooks.stop[0].command === './audit.sh' && cursor.hooks.stop.length === 2 && cursor.hooks.afterFileEdit.length === 1 && cursor.hooks.sessionStart.length === 1, 'existing project: Cursor hooks merged once, theirs kept');
   const gemini = JSON.parse(readFileSync(join(existing, '.gemini/settings.json'), 'utf8'));
-  check(gemini.theme === 'GitHub' && gemini.hooks.AfterAgent.length === 2, 'existing project: Gemini settings merged, theirs kept');
+  check(gemini.theme === 'GitHub' && gemini.hooks.AfterAgent.length === 2, 'existing project: Gemini settings merged once, theirs kept');
   check(readdirSync(join(existing, '.agents/skills')).sort().join() === 'stretchproof-fix,stretchproof-scan,team-skill', 'existing project: other skills kept');
   r = sh(npx, ['--no-install', 'stretchproof', 'doctor', url, '--format', 'json'], existing);
   check(r.status === 0, 'existing project: doctor passes', r.out);

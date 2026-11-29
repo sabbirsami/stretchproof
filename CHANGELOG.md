@@ -4,7 +4,7 @@ All notable changes to stretchproof are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-11-29
 
 First public release.
 
@@ -52,7 +52,7 @@ First public release.
 - Security policy, code of conduct, support guide, issue forms and pull request template.
 
 ### Project and release
-- CI on Linux (Node 22 and 24), macOS and Windows; clean-install package checks on Node 20, 24 and Windows; benchmark, generated-skill, version and dependency audit checks; the official Claude Code and Agent Skills validators.
+- CI on Linux, macOS and Windows: typecheck, the full test suite and the benchmark on Node 22 and 24, and a clean-install package check on Node 20 and 24 (install, `--version`, `doctor`, a real scan, agent setup, re-running setup to update, `--remove`, and a global install); generated-skill, version and dependency audit checks; the official Claude Code and Agent Skills validators.
 - CodeQL for the code and the workflows, dependency review on pull requests, and weekly Dependabot updates.
 - A tag-triggered release workflow that verifies the release and creates a draft GitHub release; npm publishing is off until a maintainer enables trusted publishing.
 - Every GitHub Action is pinned to a commit SHA, and every workflow defaults to read-only permissions; a test enforces both.

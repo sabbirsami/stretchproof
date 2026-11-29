@@ -67,7 +67,7 @@ If verification fails after the tag is pushed, delete the tag (`git push --delet
 One-time setup, in this order:
 
 - [ ] **Code of Conduct contact.** Replace `[MAINTAINER CONTACT: to be added before launch]` in `CODE_OF_CONDUCT.md` with a private address for conduct reports. Tag-mode `check-versions` refuses to release until this is done.
-- [ ] **Push the repository** to `github.com/sabbirsami/stretchproof` and confirm the first CI and Security runs are green. Windows legs are marked experimental; once they pass, remove `experimental: true` from `ci.yml`.
+- [ ] **Push the repository** to `github.com/sabbirsami/stretchproof` and confirm the first CI and Security runs are green on every leg (Linux, macOS and Windows; Node 20, 22 and 24).
 - [ ] **Repository settings:**
   - enable **Private vulnerability reporting** (Settings → Security), which `SECURITY.md` relies on;
   - enable **Dependabot alerts** and **security updates**;

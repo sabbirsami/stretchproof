@@ -1,8 +1,11 @@
 # Continuous integration for every push to main and every pull request.
-#   test     typecheck + the full test suite on Linux (Node 22, 24), macOS and Windows
-#   checks   generated skills, version consistency, benchmark recall, production dependency audit
+#   test     typecheck, the full test suite and the benchmark on Linux, macOS and Windows (Node 22, 24)
+#   checks   generated skills, version consistency, production dependency audit
 #   agents   official validators for the Claude Code plugin/marketplace and the Agent Skills
-#   package  clean-install check of the npm tarball, including the minimum supported Node (20)
+#   package  clean-install check of the npm tarball on Linux, macOS and Windows (Node 20, 24): install,
+#            --version, doctor, a real scan, agent setup, re-setup, --remove and a global install
+# Node 20 is the oldest runtime package.json accepts. The dev toolchain (Vitest 5) needs Node ^22.12, so
+# Node 20 is proven by the package job, which runs the built CLI exactly as users install it.
 # Third-party actions are pinned to full commit SHAs (Dependabot keeps them current).
 name: CI
 
@@ -23,20 +26,12 @@ jobs:
   test:
     name: test (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    # Windows has not had a full run yet; its results are reported but do not fail the workflow.
-    # Remove `experimental` once it has been green for a few runs.
-    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        # The dev toolchain (Vitest 5) needs Node ^22.12; Node 20 is covered by the package job.
+        os: [ubuntu-latest, macos-latest, windows-latest]
         node: ['22', '24']
-        experimental: [false]
-        include:
-          - { os: macos-latest, node: '22', experimental: false }
-          - { os: windows-latest, node: '22', experimental: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,9 +41,18 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm run typecheck
       - run: npm test
+      - name: Benchmark (recall on planted bugs, zero findings on control pages)
+        run: npm run bench
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bench-results-${{ matrix.os }}-node${{ matrix.node }}
+          path: bench/results
+          if-no-files-found: ignore
+          retention-days: 14
 
   checks:
-    name: generated files, versions, benchmark, audit
+    name: generated files, versions, audit
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -56,21 +60,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          chromium: 'false'
       - name: Generated skills are up to date
         run: node scripts/sync-skills.mjs --check
       - name: Versions agree across package, plugins, skills and changelog
         run: npm run check:versions
-      - name: Benchmark (recall on planted bugs, zero findings on control pages)
-        run: npm run bench
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: bench-results
-          path: bench/results
-          if-no-files-found: ignore
-          retention-days: 14
 
   agents:
     name: agent integration manifests
@@ -105,16 +102,12 @@ jobs:
   package:
     name: package (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Node 20 is the oldest runtime package.json accepts; this proves the built CLI runs there.
-          - { os: ubuntu-latest, node: '20', experimental: false }
-          - { os: ubuntu-latest, node: '24', experimental: false }
-          - { os: windows-latest, node: '22', experimental: true }
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ['20', '24']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
