@@ -40,7 +40,8 @@ const STEPS = [
 let dir = '';
 let site: Server;
 let stub: Server;
-const requests: string[] = [];
+// Request body per tool step (a Map, so the step number is a key, not a property name).
+const requests = new Map<number, string>();
 
 const listen = (s: Server) => new Promise<string>((r) => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(s.address() as AddressInfo).port}`)));
 
@@ -67,7 +68,7 @@ beforeAll(async () => {
       const chunk = (delta: object, finish: string | null = null) =>
         res.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'scripted', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
       const step = Array.isArray(parsed.tools) ? (parsed.messages ?? []).filter((m: { role: string }) => m.role === 'tool').length : -1;
-      if (step >= 0) requests[step] = body;
+      if (step >= 0) requests.set(step, body);
       const call = STEPS[step];
       if (call) {
         chunk({ role: 'assistant', tool_calls: [{ index: 0, id: `call_${step}`, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } }] });
@@ -109,16 +110,16 @@ test.skipIf(!opencode)('OpenCode refuses an unprotected edit and a server restar
     child.on('exit', (c) => (clearTimeout(timer), resolve(c ?? -1)));
   });
   expect(code, output).toBe(0);
-  expect(requests).toHaveLength(STEPS.length + 1);
+  expect(requests.size).toBe(STEPS.length + 1);
 
   // Step 1, the edit without a checkpoint: refused, and the model was told what to run.
-  expect(requests[2]).toContain('stretchproof: save a checkpoint before editing index.html');
-  expect(requests[2]).toContain('checkpoint save fix-1 index.html');
+  expect(requests.get(2)).toContain('stretchproof: save a checkpoint before editing index.html');
+  expect(requests.get(2)).toContain('checkpoint save fix-1 index.html');
   // Step 2 saved the checkpoint from the unedited file; step 3's edit then went through.
-  expect(requests[3]).toContain('checkpoint fix-1: saved 1 file(s)');
+  expect(requests.get(3)).toContain('checkpoint fix-1: saved 1 file(s)');
   expect(readFileSync(join(dir, '.stretchproof/checkpoints/fix-1/files/index.html'), 'utf8')).not.toContain('data-edited');
   expect(readFileSync(join(dir, 'index.html'), 'utf8')).toContain('<h1 data-edited="1">');
   // Step 4, `npm run dev` while the server answers: refused.
-  expect(requests[5]).toContain('is already running. The stretchproof-fix skill uses the running server as it is');
+  expect(requests.get(5)).toContain('is already running. The stretchproof-fix skill uses the running server as it is');
   expect(existsSync(join(dir, '.opencode/plugins/stretchproof.js'))).toBe(true);
 }, 180_000);

@@ -26,9 +26,10 @@ export function readJson(path, fallback) {
   }
 }
 
+/** Guard state: readable by this user only (it holds page text snippets from the baseline). */
 export function writeJson(path, value) {
-  mkdirSync(join(path, '..'), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+  mkdirSync(join(path, '..'), { recursive: true, mode: 0o700 });
+  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
 }
 
 /** Dev server URL this project is known to use: config first, then the last stretchproof run. */

@@ -1,6 +1,6 @@
 // Per-agent hook adapters for the guard: argument parsing, input normalisation, output shape.
 // Plain Node, no dependencies. Contracts verified against each platform's hook docs on 2026-11-23.
-import { mkdirSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -62,12 +62,26 @@ export function scanHint(agent) {
   return agent === 'claude' || agent === 'codex' ? 'the stretchproof scan skill (/stretchproof:scan in Claude Code)' : 'the stretchproof-scan skill';
 }
 
+/**
+ * Create `path` as a folder only this user can use, or check that an existing one is. The temp dir is
+ * shared on Linux, and mkdir's mode only applies to a new folder: another user could have created
+ * ours first, or left a symlink there, to read the state or redirect our writes. Throws when the
+ * folder is a symlink or someone else's (the guard then stays silent); tightens a loose mode.
+ */
+function privateDir(path) {
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  const uid = process.getuid?.();
+  const st = lstatSync(path);
+  if (!st.isDirectory() || (uid !== undefined && st.uid !== uid)) throw new Error(`${path} is not a private directory owned by this user`);
+  if (uid !== undefined && st.mode & 0o077) chmodSync(path, 0o700);
+}
+
 /** The host's plugin data dir when it provides one, else a private per-user temp dir. */
-export function guardDataDir(env, agent) {
+export function guardDataDir(env, agent, root = tmpdir()) {
   if (env.CLAUDE_PLUGIN_DATA || env.PLUGIN_DATA) return env.CLAUDE_PLUGIN_DATA || env.PLUGIN_DATA;
-  const base = join(tmpdir(), `stretchproof-guard-${process.getuid?.() ?? 'user'}`);
-  mkdirSync(base, { recursive: true, mode: 0o700 });
+  const base = join(root, `stretchproof-guard-${process.getuid?.() ?? 'user'}`);
+  privateDir(base);
   const dir = join(base, agent);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  privateDir(dir);
   return dir;
 }

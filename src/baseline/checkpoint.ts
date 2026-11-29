@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants as fsConstants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 interface Manifest {
@@ -29,14 +29,36 @@ export function insideProject(root: string, file: string): string {
   return rel;
 }
 
+/**
+ * A project file's bytes, or null when it does not exist. Opened once without following a symlink
+ * (O_NOFOLLOW where the platform has it) and checked on that descriptor, so the file cannot be
+ * swapped between the check and the read.
+ */
+function readRegular(src: string, rel: string): Buffer | null {
+  let fd: number;
+  try {
+    fd = openSync(src, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return null;
+    if (code === 'ELOOP') throw new Error(`${rel} is a symlink`);
+    if (code === 'EISDIR' || code === 'EPERM' || code === 'EACCES') throw new Error(`${rel} is not a regular file`);
+    throw err;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${rel} is not a regular file`);
+    return readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Copy files aside so a fix can be reverted byte for byte, without relying on git state. */
 export function saveCheckpoint(root: string, id: string, files: string[]): Manifest {
   if (!ID.test(id)) throw new Error(`invalid checkpoint id "${id}"`);
   const rels = files.map((f) => insideProject(root, f));
-  for (const rel of rels) {
-    const src = join(root, rel);
-    if (existsSync(src) && !lstatSync(src).isFile()) throw new Error(`${rel} is not a regular file`);
-  }
+  // Read every file before writing anything, each through one descriptor: what was checked is what is saved.
+  const contents = rels.map((rel) => readRegular(join(root, rel), rel));
   const dir = join(root, '.stretchproof', 'checkpoints', id);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'files'), { recursive: true });
@@ -44,15 +66,14 @@ export function saveCheckpoint(root: string, id: string, files: string[]): Manif
   const ignore = join(root, '.stretchproof', '.gitignore');
   if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
   const manifest: Manifest = { id, createdAt: new Date().toISOString(), files: [] };
-  for (const rel of rels) {
-    const src = join(root, rel);
-    const existed = existsSync(src);
-    if (existed) {
+  rels.forEach((rel, i) => {
+    const body = contents[i];
+    if (body) {
       mkdirSync(dirname(join(dir, 'files', rel)), { recursive: true });
-      copyFileSync(src, join(dir, 'files', rel));
+      writeFileSync(join(dir, 'files', rel), body);
     }
-    manifest.files.push({ path: rel, existed });
-  }
+    manifest.files.push({ path: rel, existed: body !== null });
+  });
   writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;
 }

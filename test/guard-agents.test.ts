@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-ignore - plain ESM
@@ -84,6 +84,23 @@ test.skipIf(process.platform === 'win32')('fallback data dir is private to the u
   const dir = guardDataDir({}, `t${Date.now()}`);
   expect(statSync(join(dir, '..')).mode & 0o077).toBe(0);
   expect(guardDataDir({ CLAUDE_PLUGIN_DATA: mkdtempSync(join(tmpdir(), 'pd-')) }, 'claude')).toMatch(/pd-/);
+});
+
+// /tmp is shared on Linux: another user can create our predictable folder first, or plant a symlink.
+test.skipIf(process.platform === 'win32')('fallback data dir refuses a planted symlink and tightens a loose folder', () => {
+  const uid = process.getuid!();
+  const planted = mkdtempSync(join(tmpdir(), 'sp-planted-'));
+  const elsewhere = mkdtempSync(join(tmpdir(), 'sp-target-'));
+  symlinkSync(elsewhere, join(planted, `stretchproof-guard-${uid}`));
+  expect(() => guardDataDir({}, 'claude', planted)).toThrow(/not a private directory/);
+  expect(readdirSync(elsewhere)).toEqual([]);
+
+  const loose = mkdtempSync(join(tmpdir(), 'sp-loose-'));
+  mkdirSync(join(loose, `stretchproof-guard-${uid}`), { mode: 0o777 });
+  chmodSync(join(loose, `stretchproof-guard-${uid}`), 0o777);
+  const dir = guardDataDir({}, 'claude', loose);
+  expect(statSync(join(dir, '..')).mode & 0o077).toBe(0);
+  expect(statSync(dir).mode & 0o077).toBe(0);
 });
 
 test.each([

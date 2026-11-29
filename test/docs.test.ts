@@ -14,11 +14,13 @@ const stripFences = (md: string) => md.replace(/^(```|~~~)[\s\S]*?^\1/gm, '');
 const stripCode = (md: string) => stripFences(md).replace(/`[^`\n]*`/g, '');
 
 /** GitHub's heading anchor: lowercase, drop punctuation except hyphens and spaces, spaces to hyphens. */
+const stripTags = (text: string) => {
+  // Repeat until nothing changes, so a tag split around another (<<b>b>) cannot survive.
+  for (let prev = ''; prev !== text; ) [prev, text] = [text, text.replace(/<[^>]*>/g, '')];
+  return text;
+};
 const slug = (heading: string) =>
-  heading
-    .trim()
-    .toLowerCase()
-    .replace(/<[^>]+>/g, '')
+  stripTags(heading.trim().toLowerCase())
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s/g, '-');

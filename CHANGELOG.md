@@ -43,6 +43,8 @@ First public release.
 
 ### Safety
 - Checkpoint restore is all or nothing and refuses symlinks, paths outside the project, malformed manifests and missing file copies.
+- `checkpoint save` reads each file once through a descriptor opened without following symlinks, so a file swapped between the check and the copy cannot be saved in its place (flagged by CodeQL).
+- The guard's fallback state folder in the shared temp dir (`stretchproof-guard-<uid>`) must be a real folder owned by the current user, not a symlink: another user on the machine can no longer create it first to read the state or redirect its writes. A folder with a loose mode is tightened to `0700`, and state files are written `0600` (flagged by CodeQL).
 - The guard only checks local dev servers and never follows redirects to other hosts.
 - The CLI resolver runs local installs without a shell and reports version mismatches. On the Windows `npx.cmd` fallback, neither the skill scripts nor the guard pass `cmd.exe` arguments it would interpret, including a config's `baseUrl` and `routes`.
 
