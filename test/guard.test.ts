@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { mkdtempSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -126,6 +126,15 @@ describe('Stop hook', () => {
     expect(r.state.blocks).toBe(1);
   });
 
+  // Live Codex run (2026-11-29): the quick check reported "at 320–375px" while the page overflowed up to
+  // ~640px (768px was the next width checked). The model scoped its fix to 600px and was blocked again.
+  // Say where the issue was last seen failing and the first width that passed.
+  test('the block names the first checked width that passed, so the fix covers the gap', async () => {
+    const result = { routes: [{ route: '/', widths: [320, 375, 768, 1024, 1440] }], issues: [issue({ ranges: [[320, 375]] })] };
+    const r = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], scan: async () => result }));
+    expect(r.output.reason).toContain('page-overflow on / at 320–375px (passes from 768px; widths in between were not checked)');
+  });
+
   test('accepted or baselined issues never block', async () => {
     const r = await guard.onStop({}, deps(project(), { changed: ['app/page.tsx'], known: [guard.toRef(issue())], scan: async () => ({ issues: [issue()] }) }));
     expect(r.output).toBeNull();
@@ -215,6 +224,16 @@ describe('end to end', () => {
       const reason = c.reason(JSON.parse(blocked.stdout));
       expect(reason).toContain('page-overflow on /');
       expect(reason).toContain('index.html');
+      // The accept command the message suggests must work as written (live Codex run, 2026-11-29: it
+      // failed because the guard's issue was not in .stretchproof/last/result.json).
+      const acceptCmd = /`npx stretchproof (accept [^`]+)`/.exec(reason)?.[1];
+      expect(acceptCmd).toBeTruthy();
+      const id = /\(id ([0-9a-f]+)\)/.exec(reason)![1];
+      const args = acceptCmd!.replace('<id>', id).replace('"…"', 'intentional in this test').split(' ').filter(Boolean);
+      const accepted = spawnSync(process.execPath, [join(process.cwd(), 'dist/cli.js'), ...args.slice(0, args.indexOf('--reason')), '--reason', 'intentional in this test'], { cwd: dir, encoding: 'utf8' });
+      expect(accepted.status, accepted.stderr).toBe(0);
+      expect(readFileSync(join(dir, 'stretchproof.accepted.json'), 'utf8')).toContain(id);
+      rmSync(join(dir, 'stretchproof.accepted.json'));
       await new Promise((r) => setTimeout(r, 20));
       writeFileSync(join(dir, 'index.html'), page('100%'));
       const passed = await hook('stop');
