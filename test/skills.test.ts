@@ -37,3 +37,20 @@ test('the safety rules survive in both fix skills', () => {
     expect(md).toMatch(/Never hide the symptom/);
   }
 });
+
+// Live checks (2026-11-29). Every model chained `scan && checkpoint start`, and the scan's exit 1 on an
+// error skipped `checkpoint start`. Gemini CLI 0.71.1 refused re-scans that repeated a route from
+// earlier output (`--routes /pricing.html`). So: measure with --fail-on none, and re-scan with neither.
+test('the fix skill measures with --fail-on none and re-scans without a URL or --routes', () => {
+  for (const f of ['plugin/skills/fix/SKILL.md', 'skills/stretchproof-fix/SKILL.md']) {
+    const md = readFileSync(f, 'utf8');
+    const scans = [...md.matchAll(/sp scan [^\n`]*/g)].map((m) => m[0]);
+    const measure = scans.find((s) => s.includes('<url>') && !s.includes('--only'));
+    expect(measure).toMatch(/--fail-on none/);
+    const later = md.slice(md.indexOf('## 3. Triage'));
+    for (const s of [...later.matchAll(/sp scan [^\n`]*/g)].map((m) => m[0])) {
+      expect(s).not.toContain('<url>');
+      expect(s).not.toContain('--routes');
+    }
+  }
+});

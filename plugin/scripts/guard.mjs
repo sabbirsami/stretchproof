@@ -9,8 +9,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatOutput, guardDataDir, normalizeInput, parseArgs, scanHint } from './guard-agents.mjs';
-import { onSessionStart, onStop, pageRoutes, probe, readJson, readKnown, stateFile, writeJson } from './guard-lib.mjs';
-import { resolveCli, safeForCli } from './sp.mjs';
+import { SCAN_TIMEOUT, onSessionStart, onStop, pageRoutes, probe, readJson, readKnown, scanFailure, stateFile, writeJson } from './guard-lib.mjs';
+import { CLI_RANGE, resolveCli, safeForCli } from './sp.mjs';
 
 async function readStdin() {
   if (process.stdin.isTTY) return {};
@@ -45,20 +45,20 @@ function saveResult(projectDir, json) {
 function scanner(projectDir, { save = false } = {}) {
   return async (url, routes) => {
     const cli = resolveCli(projectDir, { ...process.env, STRETCHPROOF_NO_INSTALL: '1' });
-    if (!cli.compatible) return null;
+    if (!cli.compatible) return { error: `the installed stretchproof CLI (${cli.version ?? 'unknown version'}) is too old or too new for this guard. Run: npm install --save-dev stretchproof@${CLI_RANGE}` };
     const args = [...cli.pre, 'scan', url, '--routes', routes.join(','), '--preset', 'quick', '--format', 'json', '--fail-on', 'none', '--no-save', '--project', projectDir];
     // Block every non-local request, including redirects, unless the user allowed remote servers.
     if (!allowRemote()) args.push('--local-only');
     // The URL and routes come from the repository's config: never let cmd.exe parse them.
     if (!safeForCli(cli, args)) return null;
-    const r = spawnSync(cli.cmd, args, { cwd: projectDir, encoding: 'utf8', timeout: 75_000, maxBuffer: 32 * 1024 * 1024, shell: Boolean(cli.shell) });
-    if (r.status !== 0 || !r.stdout) return null;
+    const r = spawnSync(cli.cmd, args, { cwd: projectDir, encoding: 'utf8', timeout: SCAN_TIMEOUT, maxBuffer: 32 * 1024 * 1024, shell: Boolean(cli.shell) });
+    if (r.status !== 0 || !r.stdout) return { error: scanFailure(cli, r) };
     try {
       const result = JSON.parse(r.stdout);
       if (save) saveResult(projectDir, r.stdout);
       return result;
     } catch {
-      return null;
+      return { error: scanFailure(cli, { ...r, stderr: '' }) };
     }
   };
 }
@@ -92,9 +92,10 @@ async function main() {
   const now = Date.now();
 
   if (args.mode === 'session-start') {
-    // Claude Code re-runs SessionStart after compacting, possibly mid-turn. A new baseline then would
-    // absorb issues the agent already introduced and reset the block cap, so keep the session's state.
-    if (input.source === 'compact' && readJson(file, null)?.startedAt) return;
+    // Claude Code re-runs SessionStart after compacting, possibly mid-turn, and Claude Code and Gemini CLI
+    // run it again when a session is resumed. A new baseline then would absorb issues the agent already
+    // introduced and reset the block cap, so keep the session's state.
+    if ((input.source === 'compact' || input.source === 'resume') && readJson(file, null)?.startedAt) return;
     // Record the start time first: Stop may run before the baseline scan finishes.
     writeJson(file, { blocks: 0, startedAt: now, lastCheckAt: null, baseline: {}, routes: [] });
     if (!args.detach) return baseline(file, projectDir, now);

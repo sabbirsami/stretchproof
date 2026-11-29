@@ -352,7 +352,10 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
       }),
     };
     const save = !values['no-save'];
-    if (save) writeState(project, { baseUrl, routes, lastScanAt: result.startedAt });
+    // --only checks one route: keep the saved route list (when it belongs to this URL), so a later full
+    // re-scan still covers every route.
+    const keepRoutes = only && last.baseUrl === baseUrl;
+    if (save) writeState(project, keepRoutes ? { baseUrl, lastScanAt: result.startedAt } : { baseUrl, routes: only ? undefined : routes, lastScanAt: result.startedAt });
 
     if (only) {
       // A route that no longer loads (a broken edit, a stopped server) has no issues to find: never call that fixed.

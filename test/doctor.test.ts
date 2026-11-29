@@ -31,6 +31,21 @@ test('passes in a healthy project', async () => {
   expect(byName(checks, 'state-dir')?.status).toBe('ok');
 });
 
+// Live Gemini CLI check (2026-11-29): `doctor http://localhost:4184` printed the URL back, and Gemini
+// then refused every command that contained it (a path-like token seen in earlier output), including the
+// fix skill's first scan. A URL the caller typed is not repeated; one from the config or last run still is.
+test('doctor does not repeat a URL passed on the command line', async () => {
+  const io = captureIo();
+  expect(await run(['doctor', server.url], io)).toBe(0);
+  const out = io.stdout.join('\n');
+  expect(out).toMatch(/✓ server: the URL you passed answered \d{3}/);
+  expect(out).not.toContain(server.url);
+  const fromConfig = captureIo();
+  writeFileSync(join(fromConfig.cwd, 'stretchproof.config.json'), JSON.stringify({ baseUrl: server.url }));
+  await run(['doctor'], fromConfig);
+  expect(fromConfig.stdout.join('\n')).toContain(`✓ server: ${server.url} answered`);
+});
+
 test('fails on an invalid config and says why', async () => {
   const io = captureIo();
   writeFileSync(join(io.cwd, 'stretchproof.config.json'), JSON.stringify({ preset: 'huge' }));

@@ -28,7 +28,10 @@ const MAX_REDIRECTS = 5;
  * other local addresses, from any other address only within the same origin. Doctor never contacts
  * a host the user did not name, and never reaches the local network from a remote redirect.
  */
-export async function checkServer(target: string, { localOnly = false, fetchImpl = fetch }: { localOnly?: boolean; fetchImpl?: typeof fetch } = {}): Promise<DoctorCheck> {
+export async function checkServer(
+  target: string,
+  { localOnly = false, fetchImpl = fetch, label = target }: { localOnly?: boolean; fetchImpl?: typeof fetch; label?: string } = {},
+): Promise<DoctorCheck> {
   let url: URL;
   try {
     url = new URL(target);
@@ -42,24 +45,26 @@ export async function checkServer(target: string, { localOnly = false, fetchImpl
   const note = local ? '' : ' (not local: the guard and --local-only scans skip it)';
   const start = url;
   const hops: string[] = [];
+  // The address being requested: the caller's label until a redirect moves it.
+  const here = () => (hops.length ? url.href : label);
   for (let i = 0; ; i++) {
     let res: Response;
     try {
       res = await fetchImpl(url, { signal: AbortSignal.timeout(3000), redirect: 'manual' });
     } catch {
-      const where = hops.length ? `${target} redirects to ${url.href}, which` : target;
+      const where = hops.length ? `${label} redirects to ${url.href}, which` : label;
       return { name: 'server', status: 'warn', detail: `${where} is not reachable`, fix: 'Start your dev server, then scan.' };
     }
     const location = res.headers.get('location');
     if (res.status < 300 || res.status >= 400 || !location) {
-      const via = hops.length ? ` after ${hops.length} redirect${hops.length === 1 ? '' : 's'} (${[start.href, ...hops].join(' → ')})` : '';
-      return { name: 'server', status: res.status < 500 ? 'ok' : 'warn', detail: `${target} answered ${res.status}${via}${note}` };
+      const via = hops.length ? ` after ${hops.length} redirect${hops.length === 1 ? '' : 's'} (${[label === target ? start.href : label, ...hops].join(' → ')})` : '';
+      return { name: 'server', status: res.status < 500 ? 'ok' : 'warn', detail: `${label} answered ${res.status}${via}${note}` };
     }
     let next: URL;
     try {
       next = new URL(location, url);
     } catch {
-      return { name: 'server', status: 'warn', detail: `${url.href} redirects to an invalid location (${location})` };
+      return { name: 'server', status: 'warn', detail: `${here()} redirects to an invalid location (${location})` };
     }
     hops.push(next.href);
     // From a local address, follow only local hops; from any other address, only same-origin hops.
@@ -68,14 +73,14 @@ export async function checkServer(target: string, { localOnly = false, fetchImpl
       return {
         name: 'server',
         status: localOnly ? 'fail' : 'warn',
-        detail: `${url.href} redirects to ${next.href}, which is not local; not followed`,
+        detail: `${here()} redirects to ${next.href}, which is not local; not followed`,
         fix: 'Scan the final local address directly (set baseUrl to it). Scans with --local-only, and the guard, block this redirect.',
       };
     }
     if (!local && next.origin !== start.origin) {
-      return { name: 'server', status: 'warn', detail: `${url.href} redirects to another host (${next.href}); not followed`, fix: 'Point doctor and scan at the final address.' };
+      return { name: 'server', status: 'warn', detail: `${here()} redirects to another host (${next.href}); not followed`, fix: 'Point doctor and scan at the final address.' };
     }
-    if (i + 1 >= MAX_REDIRECTS) return { name: 'server', status: 'warn', detail: `${target} redirected more than ${MAX_REDIRECTS} times`, fix: 'Check the server for a redirect loop.' };
+    if (i + 1 >= MAX_REDIRECTS) return { name: 'server', status: 'warn', detail: `${label} redirected more than ${MAX_REDIRECTS} times`, fix: 'Check the server for a redirect loop.' };
     url = next;
   }
 }
@@ -125,12 +130,15 @@ export async function runDoctor({ project, url, version, localOnly = false, fetc
   if (!target) {
     checks.push({ name: 'server', status: 'warn', detail: 'no URL known', fix: 'Pass a URL (stretchproof doctor http://localhost:3000) or set baseUrl in stretchproof.config.json.' });
   } else {
-    const blocked = sandboxBlock(process.env, target);
-    const server = await checkServer(target, { localOnly, fetchImpl });
+    // A URL the caller typed is not repeated back: Gemini CLI refuses a later command that contains a URL
+    // seen in earlier output, which would block the first scan after `doctor <url>`.
+    const label = url ? 'the URL you passed' : target;
+    const blocked = sandboxBlock(process.env, label);
+    const server = await checkServer(target, { localOnly, fetchImpl, label });
     // From inside the sandbox an unanswered probe says nothing about the server: never suggest starting one.
     checks.push(
       blocked && server.status !== 'ok'
-        ? { name: 'server', status: 'warn', detail: `${target} cannot be checked from inside the sandbox; it may well be running`, fix: 'Do not start another dev server. Run stretchproof outside the sandbox.' }
+        ? { name: 'server', status: 'warn', detail: `${label} cannot be checked from inside the sandbox; it may well be running`, fix: 'Do not start another dev server. Run stretchproof outside the sandbox.' }
         : server,
     );
     if (blocked) checks.push({ name: 'sandbox', status: 'fail', detail: blocked });

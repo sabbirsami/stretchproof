@@ -103,6 +103,45 @@ describe('Stop hook', () => {
     expect(r.output).toBeNull();
   });
 
+  // Live Gemini CLI check (2026-11-29): Chromium was missing, every scan exited 2, and the guard stayed
+  // silent: baseline empty, no block, nothing to say it was off. A failed scan must be reported once.
+  test('a scan that cannot run is reported once, and the edits stay unchecked', async () => {
+    const dir = project();
+    const failing = { scan: async () => ({ error: 'Chromium is not installed for Playwright. Run: npx playwright install chromium' }) };
+    const first = await guard.onStop({}, deps(dir, { changed: ['app/page.tsx'], ...failing }));
+    expect(first.output.systemMessage).toMatch(/^stretchproof guard could not check your pages, so it did not block: Chromium is not installed/);
+    expect(first.output.systemMessage).toContain('npx playwright install chromium');
+    expect(first.state.lastCheckAt).toBeNull();
+    const second = await guard.onStop({}, deps(dir, { changed: ['app/page.tsx'], state: first.state, ...failing }));
+    expect(second.output).toBeNull();
+    // Once scanning works again, the edits made while it failed are still checked.
+    const third = await guard.onStop({}, deps(dir, { changed: ['app/page.tsx'], state: second.state, scan: async () => ({ routes: [{ route: '/' }], issues: [issue()] }) }));
+    expect(third.output.decision).toBe('block');
+  });
+
+  test('scan failures are explained in one actionable line', () => {
+    const project = { via: 'project' };
+    const npx = { via: 'npx-cache' };
+    expect(guard.scanFailure(project, { status: 2, stderr: 'warning: x\nstretchproof: Chromium is not installed for Playwright. Run: npx playwright install chromium\n' })).toBe(
+      'Chromium is not installed for Playwright. Run: npx playwright install chromium',
+    );
+    expect(guard.scanFailure(npx, { status: 1, stderr: 'npm error npx canceled due to missing packages and no YES option: ["stretchproof@0.1.0"]\n' })).toBe(
+      'the stretchproof CLI is not installed in this project. Run: npm install --save-dev stretchproof',
+    );
+    // A CLI found in the npx cache that fails for its own reason says so.
+    expect(guard.scanFailure(npx, { status: 2, stderr: 'stretchproof: Chromium is not installed for Playwright.' })).toBe('Chromium is not installed for Playwright.');
+    expect(guard.scanFailure(project, { status: null, error: Object.assign(new Error('t'), { code: 'ETIMEDOUT' }) })).toBe('the scan took longer than 75 s.');
+    expect(guard.scanFailure(project, { status: null, error: Object.assign(new Error('x'), { code: 'ENOENT' }) })).toBe('the stretchproof CLI could not start (ENOENT).');
+    expect(guard.scanFailure(project, { status: 1, stderr: '' })).toBe('the scan exited with code 1.');
+    expect(guard.scanFailure(project, { status: 0, stderr: '' })).toBe('the scan printed no readable result.');
+  });
+
+  test('a failed scan at session start leaves no baseline', async () => {
+    const state = await guard.onSessionStart({ now: T0, projectDir: project(), reachable: async () => true, scan: async () => ({ error: 'boom' }) });
+    expect(state.baseline).toEqual({});
+    expect(state.routes).toEqual([]);
+  });
+
   test('AE6: changes without new issues are silent', async () => {
     const pre = issue({ fingerprint: 'old' });
     const r = await guard.onStop(
@@ -244,7 +283,42 @@ describe('end to end', () => {
     }
   }, 180_000);
 
-  test('session-start after compaction keeps the session state; a fresh start resets it', async () => {
+  // A CLI that fails the way a missing Chromium does: the hook must say why, in each agent's note channel.
+  test.each(AGENT_CASES)('$agent: a scan that cannot run is reported, not swallowed', async (c) => {
+    const { serveDir } = await import('./helpers/server.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'sp-noscan-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><p>ok</p>');
+    const server = await serveDir(dir);
+    writeFileSync(join(dir, 'stretchproof.config.json'), JSON.stringify({ baseUrl: server.url }));
+    const fakeCli = join(dir, 'fake-cli.mjs');
+    writeFileSync(fakeCli, "process.stderr.write('stretchproof: Chromium is not installed for Playwright. Run: npx playwright install chromium\\n'); process.exit(2);\n");
+    const session = `noscan-${c.agent}`;
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: '', GEMINI_PROJECT_DIR: '', CLAUDE_PLUGIN_DATA: join(dir, '.data'), STRETCHPROOF_BIN: fakeCli, ...c.env(dir, session) };
+    const agentArgs = c.agent === 'codex' ? [] : ['--agent', c.agent];
+    const stop = () =>
+      new Promise<string>((resolve) => {
+        const child = spawn(process.execPath, [join(process.cwd(), 'plugin/scripts/guard.mjs'), 'stop', ...agentArgs], { env, cwd: tmpdir() });
+        let stdout = '';
+        child.stdout.on('data', (d) => (stdout += d));
+        child.on('close', () => resolve(stdout.trim()));
+        child.stdin.end(JSON.stringify(c.input(dir, session)));
+      });
+    try {
+      const out = await stop();
+      if (c.agent === 'cursor' || c.agent === 'copilot') {
+        expect(out).toBe(''); // these hooks have no channel for a note
+      } else {
+        expect(JSON.parse(out).systemMessage).toBe(
+          'stretchproof guard could not check your pages, so it did not block: Chromium is not installed for Playwright. Run: npx playwright install chromium',
+        );
+        expect(await stop()).toBe('');
+      }
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  test('session-start after compaction or a resume keeps the session state; a fresh start resets it', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sp-compact-'));
     const data = join(dir, '.data');
     const file = join(data, 'sessions', 'c1.json');
@@ -259,6 +333,10 @@ describe('end to end', () => {
         child.stdin.end(JSON.stringify({ session_id: 'c1', cwd: dir, hook_event_name: 'SessionStart', source }));
       });
     await start('compact');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(kept);
+    // Live Gemini CLI check (2026-11-29): `gemini --resume` re-ran SessionStart (source "resume") with the
+    // same session id, and the new baseline absorbed the issue the agent had introduced before.
+    await start('resume');
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(kept);
     await start('startup');
     const fresh = JSON.parse(readFileSync(file, 'utf8'));

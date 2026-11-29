@@ -178,13 +178,14 @@ describe.each(AGENTS)('%s', (agent) => {
     };
     const script: Step[] = [
       load,
-      sh(`${SP} scan ${url} --format agent --routes /,/pricing.html`),
+      // The fix skill's commands as written: measure with --fail-on none, re-scan with no URL or routes.
+      sh(`${SP} scan ${url} --format agent --fail-on none --routes /,/pricing.html`),
       sh(`${SP} checkpoint start`),
       sh(`${SP} checkpoint save fix-1 pricing.html`),
       wrap('    <table class="plans">', '    <div style="overflow-x: auto; max-width: 100%">\n    <table class="plans">'),
       wrap('    </table>', '    </table>\n    </div>'),
       sh(`${SP} scan --only 7e9389d7ea46 --from .stretchproof/before.json; echo "exit=$?"`),
-      sh(`${SP} scan ${url} --routes /,/pricing.html --format agent --fail-on none`),
+      sh(`${SP} scan --format agent --fail-on none`),
       sh(`${SP} diff .stretchproof/before.json .stretchproof/last/result.json`),
       sh(`${SP} checkpoint clear`),
       { text: 'Fixed page-overflow on /pricing.html.' },

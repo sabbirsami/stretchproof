@@ -11,7 +11,7 @@ Run the CLI with `node scripts/sp.mjs <command>` (below written as `sp`). The pa
 
 ## 1. Get a running site
 
-1. URL from, in order: the user's argument, `stretchproof.config.json` `baseUrl`, `.stretchproof/state.json` `baseUrl`.
+1. URL from, in order: the user's argument, `stretchproof.config.json` `baseUrl`, `.stretchproof/state.json` `baseUrl`. When it comes from one of those files, leave `<url>` out of every command below: the CLI reads it from there.
 2. Otherwise check common dev ports (3000, 5173, 4321, 8080, 4200, 8000) with `curl -s -o /dev/null -w '%{http_code}'` and confirm the page belongs to this project (title or a visible string from the code).
 3. **Before you decide that nothing answers, run `sp doctor <url>`.** `server: … answered` means it is up. `cannot be checked from inside the sandbox` (or any `sandbox:` line) means your shell cannot see the server, not that it is down: start nothing, and run every stretchproof command outside the sandbox (ask the user to approve that). A failed `curl` from inside a sandbox proves nothing.
 4. **If a server answers, use it exactly as it is.** Never stop, restart, or start a second dev server while one answers, at any point in this workflow: hot-reloading servers pick up edits on their own, and static servers need nothing. A restart is the user's call; ask them.
@@ -21,11 +21,13 @@ Run the CLI with `node scripts/sp.mjs <command>` (below written as `sp`). The pa
 ## 2. Measure
 
 ```
-sp scan <url> --format agent [--routes /,/about]
+sp scan <url> --format agent --fail-on none [--routes /,/about]
 sp checkpoint start
 ```
 
-`--routes` takes one comma-separated value with no spaces (`--routes /,/pricing.html`). `checkpoint start` keeps this result as `.stretchproof/before.json` and starts the fix session. From then on, the CLI checks that every source file you change was checkpointed before you changed it (in OpenCode, a plugin refuses the edit outright).
+`--routes` takes one comma-separated value with no spaces (`--routes /,/pricing.html`). Always run `checkpoint start`, whatever the scan found: `--fail-on none` keeps the scan's exit code at 0, so `sp scan … && sp checkpoint start` works. `checkpoint start` keeps this result as `.stretchproof/before.json` and starts the fix session. From then on, the CLI checks that every source file you change was checkpointed before you changed it (in OpenCode, a plugin refuses the edit outright).
+
+**Every later scan leaves out the URL and `--routes`.** The CLI reuses this scan's URL and routes (`--only` re-checks keep them too). Some agents, Gemini CLI among them, refuse a shell command that repeats a URL or route copied from earlier output.
 
 Each line is one issue group: severity, rule, `id=`, routes, failing width range (with Tailwind breakpoint names when the project uses Tailwind), selector, evidence, likely source file, a cause hint, and the message.
 
@@ -54,12 +56,11 @@ For each safe group, with a counter `n` starting at 1:
    - Keep the wide-screen result pixel-identical when the bug is only narrow. When it fails at every width, fix it everywhere while keeping the design's intent (position, hierarchy, look).
 4. **Re-check the issue.** After a hot-reloading dev server picks up the edit (about 2 seconds; static servers need no wait), `sp scan --only <id> --from .stretchproof/before.json`. Exit 0 prints `FIXED`. Exit 2 means the route did not load (your edit broke the page, or the server stopped): find out why before going on, never treat it as fixed. If it prints `STILL FAILING`, adjust and re-check; after 3 failed attempts, `sp checkpoint restore fix-<n>` and treat the group as needing a human.
    - Exit 3 prints `FIXED` followed by `UNPROTECTED <file>` lines: you changed those files without a checkpoint saved first, so stretchproof cannot roll them back. Do not hide it. Tell the user which files (only git can undo them), and checkpoint before every further edit.
-5. **Prove nothing else broke.** `sp scan <url> --routes <every route the edited file affects> --format agent --fail-on none`, then `sp diff .stretchproof/before.json .stretchproof/last/result.json`.
+5. **Prove nothing else broke.** `sp scan --format agent --fail-on none` (no URL, no `--routes`: it re-scans every route from step 2), then `sp diff .stretchproof/before.json .stretchproof/last/result.json`.
    - A `BROKEN` route (it loaded before and fails now) is a regression: `sp checkpoint restore fix-<n>` unless the server itself stopped.
    - Any `NEW` warning or error that is not explained below: `sp checkpoint restore fix-<n>`, record why, move on.
    - A `NEW` line with the same rule, selector and evidence as a `FIXED` line in the same diff is the same issue under a new id (your edit shifted the DOM): not a regression.
    - The id you just fixed must not appear as `SAME`. If it does, the fix only covered part of the range: widen it to the right breakpoint and repeat from step 4.
-   - Shared component edits affect every route in that group's route list.
 6. `n = n + 1`.
 
 ## Never do this
@@ -72,11 +73,11 @@ For each safe group, with a counter `n` starting at 1:
 ## 5. Final sweep
 
 ```
-sp scan <url> --routes <the same routes as step 2> --format agent --fail-on none
+sp scan --format agent --fail-on none
 sp diff .stretchproof/before.json .stretchproof/last/result.json
 ```
 
-Without `--routes`, the CLI reuses the previous run's routes for the same URL. Anything `NEW` here is a surprise: report it with its id and do not auto-revert.
+With no URL and no `--routes`, the scan covers the same URL and routes as step 2. Anything `NEW` here is a surprise: report it with its id and do not auto-revert.
 
 ## 6. Hand off what needs a human
 

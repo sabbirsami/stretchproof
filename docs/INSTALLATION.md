@@ -110,7 +110,7 @@ The skill scripts (`scripts/sp.mjs`) and the guard look for the CLI in this orde
 1. `STRETCHPROOF_BIN`, a path to `dist/cli.js`.
 2. The nearest `node_modules/stretchproof`, walking up from the project. This covers monorepos.
 3. A global install on `PATH`.
-4. `npx stretchproof@^0.1`. Skills download it on first use. The guard never downloads anything: it uses a copy already in the npx cache, or stays silent.
+4. `npx stretchproof@^0.1`. Skills download it on first use. The guard never downloads anything: it uses a copy already in the npx cache, or does not check (Claude Code, Codex and Gemini CLI show a one-time note saying the CLI is not installed).
 
 A local or global CLI runs through `node` directly, never through a shell. If the version it finds is outside `^0.1`, skills print a warning and the guard skips it. A `STRETCHPROOF_BIN` path is trusted as given, without a version check. Run `node <skill-dir>/scripts/sp.mjs --which` to see what was found.
 

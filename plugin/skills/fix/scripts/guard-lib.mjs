@@ -226,11 +226,32 @@ export async function probe(url) {
   }
 }
 
+export const SCAN_TIMEOUT = 75_000;
+
+/**
+ * Why a scan gave no result, in one line the user can act on.
+ * cli: what resolveCli returned; r: the spawnSync result.
+ */
+export function scanFailure(cli, r) {
+  if (r.error?.code === 'ETIMEDOUT') return `the scan took longer than ${SCAN_TIMEOUT / 1000} s.`;
+  const lines = String(r.stderr ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const own = lines.find((l) => l.startsWith('stretchproof:'));
+  if (own) return own.replace(/^stretchproof:\s*/, '').slice(0, 300);
+  // The guard runs npx with --no-install, which fails when the CLI is not installed: it never downloads it.
+  if (cli.via === 'npx-cache') return 'the stretchproof CLI is not installed in this project. Run: npm install --save-dev stretchproof';
+  if (r.error) return `the stretchproof CLI could not start (${r.error.code ?? r.error.message}).`;
+  if (lines.length) return lines[0].slice(0, 300);
+  return r.status === 0 ? 'the scan printed no readable result.' : `the scan exited with code ${r.status}.`;
+}
+
 export const toRef = (i) => ({ fingerprint: i.fingerprint, rule: i.rule, route: i.route, text: i.text, ranges: i.ranges, severity: i.severity, selector: i.selector });
 
 /**
  * Stop hook. Returns the JSON to print (or null for silence) and the new state.
- * deps: { now, projectDir, state, scan(url, routes) => result|null, reachable(url) => bool, known, allowRemote?, scanHint? }
+ * deps: { now, projectDir, state, scan(url, routes) => result|{ error }|null, reachable(url) => bool, known, allowRemote?, scanHint? }
  */
 export async function onStop(input, deps) {
   const hint = deps.scanHint ?? 'the stretchproof scan skill';
@@ -264,6 +285,15 @@ export async function onStop(input, deps) {
   if (!(await deps.reachable(url))) return { output: null, state };
   const routes = routesFor(changed, state.routes);
   const result = await deps.scan(url, routes);
+  // The scan could not run (no browser, no CLI, a timeout). The edits stay unchecked, so the next turn
+  // checks them again; say why once, or the guard is silently off.
+  if (result?.error) {
+    if (state.scanNoted) return { output: null, state };
+    return {
+      output: { systemMessage: `stretchproof guard could not check your pages, so it did not block: ${result.error}` },
+      state: { ...state, scanNoted: true },
+    };
+  }
   const checked = { ...state, lastCheckAt: deps.now };
   if (!result) return { output: null, state: checked };
   const fresh = newIssues(result, { baseline: state.baseline, known: deps.known ?? [], changed });
@@ -278,7 +308,7 @@ export async function onSessionStart(deps) {
   if (!url || (!isLocalUrl(url) && !deps.allowRemote) || !(await deps.reachable(url))) return state;
   const routes = deps.routes ?? ['/'];
   const result = await deps.scan(url, routes);
-  if (!result) return state;
+  if (!result || result.error) return state;
   const baseline = {};
   for (const r of result.routes ?? []) if (!r.error) baseline[r.route] = [];
   for (const i of result.issues ?? []) if (baseline[i.route]) baseline[i.route].push(toRef(i));

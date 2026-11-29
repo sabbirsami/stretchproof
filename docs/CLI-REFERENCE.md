@@ -41,7 +41,7 @@ stretchproof --help | -h | help        (also: no arguments)
 
 **The URL** is the first of: the `url` argument, `baseUrl` in `stretchproof.config.json`, the URL of the last run (`.stretchproof/state.json`). Without any of them the scan stops with `no URL` (exit 2).
 
-**The routes** are the first of: `--routes`, `routes` in the config, the last run's routes when the URL is the same as last time, and discovery. Discovery returns `/`, the project's file routes (Next.js `app/` and `pages/`, SvelteKit, Astro) and same-origin links found by a crawl, up to `--max-routes`.
+**The routes** are the first of: `--routes`, `routes` in the config, the last run's routes when the URL is the same as last time (a `--only` re-check never replaces them), and discovery. Discovery returns `/`, the project's file routes (Next.js `app/` and `pages/`, SvelteKit, Astro) and same-origin links found by a crawl, up to `--max-routes`.
 
 | Flag | Default | Effect |
 |---|---|---|
@@ -115,11 +115,11 @@ A route that fails to load (`✖`) is listed with its error and has no issues. I
 | `state-dir` | `.stretchproof/` (or the project folder that would hold it) is not writable | |
 | `stretchproof.baseline.json`, `stretchproof.accepted.json` | the file is not valid JSON or has no `entries` array (checked only when the file exists) | |
 
-The URL for the `server` check comes from the argument, config `baseUrl` or the last run. The check requests it with a 3-second timeout and follows redirects itself, one hop at a time, at most 5:
+The URL for the `server` check comes from the argument, config `baseUrl` or the last run. A URL from the argument is not repeated in the output (`server: the URL you passed answered 200`), because Gemini CLI refuses a later command that contains a URL seen in earlier output; one from the config or the last run is shown. The check requests it with a 3-second timeout and follows redirects itself, one hop at a time, at most 5:
 
 - From a local address, it follows only redirects to other local addresses. A redirect to anywhere else is reported (`redirects to <url>, which is not local; not followed`) and not requested: `scan --local-only` and the guard would block it.
 - From any other address, it follows only redirects within the same origin, so a remote URL can never send doctor into your local network.
-- A followed chain is shown: `answered 200 after 1 redirect (http://localhost:3000/ → http://localhost:3000/en)`.
+- A followed chain is shown: `http://localhost:3000/ answered 200 after 1 redirect (http://localhost:3000/ → http://localhost:3000/en)`.
 - A non-local URL that answers is marked `(not local: the guard and --local-only scans skip it)`.
 - With `--local-only`, a non-local URL fails the check without any request being made, and a redirect to a non-local address is a failure instead of a warning.
 

@@ -113,7 +113,7 @@ describe('dev server gate', () => {
     return { g, calls };
   }
 
-  test.each(['npm run dev', 'pnpm dev', 'pkill -f serve.mjs', 'kill 1234', 'lsof -ti :4173 | xargs kill -9', 'npx kill-port 4173', 'node serve.mjs &', 'npx vite --port 4173', 'cd web && next dev'])(
+  test.each(['npm run dev', 'pnpm dev', 'kill 1234', 'lsof -ti :4173 | xargs kill -9', 'npx kill-port 4173', 'node serve.mjs &', 'npx vite --port 4173', 'cd web && next dev'])(
     'refuses `%s` while the dev server answers',
     async (command) => {
       const { g, calls } = await active(local, true);
@@ -138,6 +138,20 @@ describe('dev server gate', () => {
     up = true; // the server it started is now answering
     await expect(before(g, 'bash', { command: 'npm run dev' })).rejects.toThrow(/already running/);
     await expect(before(g, 'bash', { command: 'kill %1' })).resolves.toBeUndefined();
+  });
+
+  // Live OpenCode run (2026-11-29, gemini-3.1-flash-lite): with the project's server down, the gate let
+  // `pkill -f serve.mjs` through, and it stopped the dev servers of five other projects. Name-matching
+  // kills are refused for the whole fix, whatever the server's state; a PID kill of its own server is not.
+  test.each(['pkill -f serve.mjs', 'killall node', 'pkill -f serve.mjs && PORT=4185 node serve.mjs &'])('refuses `%s` during a fix even when no server answers', async (command) => {
+    let up = false;
+    const g = createGate(project(local), { reachable: async () => up }) as Hooks;
+    await before(g, 'skill', { name: 'stretchproof-fix' });
+    await expect(before(g, 'bash', { command: 'npm run dev &' })).resolves.toBeUndefined(); // it started this one
+    await expect(before(g, 'bash', { command })).rejects.toThrow(/stretchproof: pkill and killall stop every matching process/);
+    await expect(before(g, 'bash', { command: 'kill 4242' })).resolves.toBeUndefined();
+    up = true;
+    await expect(before(g, 'bash', { command })).rejects.toThrow(/pkill and killall/);
   });
 
   test('outside a fix, and for a non-local URL, it never interferes or makes a request', async () => {

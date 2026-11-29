@@ -40,8 +40,10 @@ That is the normal state: it only speaks when your edits introduced a new warnin
 - **The dev server is not running.** The guard checks whether it answers first, and stays silent when it does not.
 - **The server is not local.** The guard checks only `localhost`, `*.localhost`, loopback and private-network addresses. To allow another host, set `STRETCHPROOF_GUARD_ALLOW_REMOTE=1` in your own environment. Claude Code, Codex and Gemini CLI show a one-time note when the guard skips a non-local URL.
 - **No UI file changed.** Only `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.css`, `.scss`, `.sass`, `.less` and `.mdx` edits trigger a check.
-- **The CLI cannot be found without downloading.** The guard never downloads anything. Install stretchproof as a project dependency (`npm install --save-dev stretchproof`) or globally.
-- **The CLI version does not match.** The guard skips a CLI outside `^0.1` (a `STRETCHPROOF_BIN` path is used without a version check). Check with `node .agents/skills/stretchproof-fix/scripts/sp.mjs --which`.
+- **The scan cannot run.** Claude Code, Codex and Gemini CLI show a one-time note starting `stretchproof guard could not check your pages` with the reason. Cursor and Copilot hooks have no channel for it: run `npx stretchproof doctor` to see the same problems. The common ones:
+  - **Chromium is not installed.** Run `npx playwright install chromium`.
+  - **The CLI cannot be found without downloading.** The guard never downloads anything. Install stretchproof as a project dependency (`npm install --save-dev stretchproof`) or globally.
+  - **The CLI version does not match.** The guard skips a CLI outside `^0.1` (a `STRETCHPROOF_BIN` path is used without a version check). Check with `node .agents/skills/stretchproof-fix/scripts/sp.mjs --which`.
 - **It already blocked twice this session.** After two blocks it lets the turn end. Claude Code, Codex and Gemini CLI show a note once; Cursor and Copilot show nothing.
 - **The agent has not allowed the hook yet.**
   - Codex: trust the hooks when Codex asks at the start of a session (*Hooks need review*), or later with `/hooks`. Codex asks again after every plugin update.
@@ -52,7 +54,7 @@ That is the normal state: it only speaks when your edits introduced a new warnin
 
 ## Gemini CLI says "Tool execution denied by policy"
 
-Gemini CLI treats a shell command that repeats text from an earlier command's output as untrusted. In a headless run (`gemini -p`) it refuses the command, even with `--approval-mode yolo`. Interactively, it asks first. stretchproof's agent output does not repeat the URL, so the skills' re-scans are not affected (checked with Gemini CLI 0.71.1). If it happens with your own commands, approve the command interactively.
+Gemini CLI treats a shell command as untrusted when it contains a URL or path-like word (one starting with `/`, `./` or `http`) that points outside the project and also appears in an earlier command's output. A route such as `/pricing.html` counts: Gemini reads it as a file at the root of the disk. In a headless run (`gemini -p`) it refuses the command, even with `--approval-mode yolo`. Interactively, it asks first. The fix skill's re-scans therefore pass no URL and no `--routes`, and the CLI reuses the first scan's URL and routes (checked with Gemini CLI 0.71.1). If it happens with your own commands, approve the command interactively, or leave out the URL and `--routes` the same way.
 
 ## A skill cannot find the CLI
 

@@ -65,6 +65,21 @@ describe('scan', () => {
     expect(fixed.stdout[0]).toMatch(/^FIXED/);
   });
 
+  // Live Gemini CLI check (2026-11-29): Gemini refuses a shell command that repeats a path-like token,
+  // such as a route, from earlier output, so the fix skill's re-scans leave out the URL and --routes and
+  // rely on the saved route list. --only re-checks one route and must not shrink that list.
+  test('a re-scan without a URL or --routes covers the first scan\'s routes, even after --only', async () => {
+    const io = captureIo();
+    await run(['scan', server.url, '--routes', '/clean,/overflow-heading', '--format', 'json', ...fast], io);
+    const id = (JSON.parse(io.stdout.join('\n')) as ScanResult).issues[0].fingerprint;
+    await run(['scan', server.url, '--only', id, '--settle', '0'], captureIo(io.cwd));
+    const again = captureIo(io.cwd);
+    await run(['scan', '--format', 'json', '--fail-on', 'none', ...fast], again);
+    const result = JSON.parse(again.stdout.join('\n')) as ScanResult;
+    expect(result.baseUrl).toBe(server.url);
+    expect(result.routes.map((r) => r.route).sort()).toEqual(['/clean', '/overflow-heading']);
+  });
+
   test('--only never reports FIXED when the route no longer loads', async () => {
     const io = captureIo();
     await run(['scan', server.url, '--routes', '/overflow-heading', '--format', 'json', ...fast], io);

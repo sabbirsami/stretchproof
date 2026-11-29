@@ -26,6 +26,8 @@ const SHELL_TOOLS = new Set(['bash', 'shell']);
 const FIX_SKILL = 'stretchproof-fix';
 // Stopping a server: kill, pkill, killall, fuser -k, lsof … | xargs kill, npx kill-port.
 const STOP = /\b(pkill|killall|kill|fuser\s+-k|kill-port)\b/;
+// Name-matching kills: they can stop other projects' servers (or any process), so they are never allowed during a fix.
+const BROAD_KILL = /\b(pkill|killall)\b/;
 // Starting one: package-manager dev/start/serve/preview scripts, the common dev servers run
 // directly or through npx, and `node serve.mjs`-style scripts. Builds (`vite build`) do not count.
 const START = new RegExp(
@@ -124,6 +126,12 @@ export function createGate(root, deps = {}) {
         if (/stretchproof-fix[\\/]scripts[\\/]sp\.mjs/.test(raw)) activate(sessionID);
         const cmd = unquoted(raw);
         if (fixSince(sessionID) === null) return;
+        if (BROAD_KILL.test(cmd)) {
+          throw new Error(
+            'stretchproof: pkill and killall stop every matching process, including dev servers of other projects. ' +
+              'The stretchproof-fix skill never stops a server it did not start. To stop one you started, use its PID (kill <pid>).',
+          );
+        }
         const stop = STOP.test(cmd);
         const start = START.test(cmd);
         if (!stop && !start) return;
