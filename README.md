@@ -1,8 +1,6 @@
-# stretchproof
+<a href="#quick-start"><img src="docs/assets/readme/banner.jpg" width="100%" alt="stretchproof. Your website shouldn't break, however far you stretch it. A responsive layout checker for people and AI agents: npx stretchproof scan http://localhost:3000. 10 layout rules, about 60 widths per page. CLI, CI and agent skills. MIT, Node 20 or newer." /></a>
 
-**Your website shouldn't break, however far you stretch it.**
-
-stretchproof resizes your site from 320 to 1920 px, measures the real DOM at every width, and reports each responsive layout break once: where it happens, at which widths, which element causes it, and which file to fix. AI coding agents can then fix each break and prove the fix didn't break another width.
+<div align="center">
 
 [![CI](https://github.com/sabbirsami/stretchproof/actions/workflows/ci.yml/badge.svg)](https://github.com/sabbirsami/stretchproof/actions/workflows/ci.yml)
 [![Security](https://github.com/sabbirsami/stretchproof/actions/workflows/security.yml/badge.svg)](https://github.com/sabbirsami/stretchproof/actions/workflows/security.yml)
@@ -10,22 +8,75 @@ stretchproof resizes your site from 320 to 1920 px, measures the real DOM at eve
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)](docs/INSTALLATION.md#requirements)
 [![npm](https://img.shields.io/npm/v/stretchproof.svg)](https://www.npmjs.com/package/stretchproof)
 
+</div>
+
+<div align="center">
+  <a href="#quick-start"><img src="docs/assets/readme/btn-start.jpg" width="32.6%" alt="Quick start" /></a>
+  <a href="#documentation"><img src="docs/assets/readme/btn-docs.jpg" width="32.6%" alt="Documentation" /></a>
+  <a href="https://www.npmjs.com/package/stretchproof"><img src="docs/assets/readme/btn-npm.jpg" width="32.6%" alt="stretchproof on npm" /></a>
+</div>
+
+<br />
+
+stretchproof resizes your site from 320 to 1920 px, measures the real DOM at every width, and reports each responsive layout break once: where it happens, at which widths, which element causes it, and which file to fix. AI coding agents can then fix each break and prove the fix didn't break another width.
+
+<img src="docs/assets/readme/demo-scan.gif" width="100%" alt="A terminal runs npx stretchproof scan on the benchmark's landing page. It checks 57 widths in 6.3 seconds and prints 4 errors and 3 warnings, one block per issue: page-overflow at 320px, offscreen-left at 320 to 767px, page-overflow at 360 to 480px, page-overflow at 640 to 767px, text-clipped at all widths, viewport-meta below 1024px and fixed-coverage at 430 to 1023px. Each block names the element, a cause hint, the source file and an id." />
+
+<sub>A real scan of the benchmark's [landing page](bench/site/landing.html), replayed. How to read it: [docs/USAGE.md](docs/USAGE.md#reading-the-output).</sub>
+
+<details>
+<summary>The same output as text</summary>
+
 ```text
-$ npx stretchproof scan http://127.0.0.1:4877 --routes /landing.html
-stretchproof 0.1.0 · http://127.0.0.1:4877 · 1 route · 57 widths (320–1920px) · 6.1s
+$ npx stretchproof scan http://127.0.0.1:4878 --routes /landing.html
+scanning 1 route of http://127.0.0.1:4878 (standard)…
+  ✓ /landing.html 57 widths, 7 issues (6.3s)
+stretchproof 0.1.0 · http://127.0.0.1:4878 · 1 route · 57 widths (320–1920px) · 6.3s
+
+ERROR page-overflow  /landing.html  320px
+  main.wrap > section:nth-of-type(1) > div.cta-row — 2 children of <div> extend up to 200px past the 320px viewport
+  hint: white-space: nowrap keeps text on one line
+  id: 69f043353ca6
+
+ERROR offscreen-left  /landing.html  320–767px
+  main.wrap > section:nth-of-type(3) > blockquote.quote — <blockquote> starts 24px left of the viewport, where users cannot scroll
+  hint: negative horizontal margin
+  source: landing.html:19
+  id: e2c48ea60428
+
+ERROR page-overflow  /landing.html  360–480px
+  main.wrap > section:nth-of-type(1) > div.cta-row > a.btn — <a> extends 160px past the 360px viewport
+  hint: white-space: nowrap keeps text on one line
+  source: control-home.html:24
+  id: d9abf8e2f1fb
 
 ERROR page-overflow  /landing.html  640–767px
   nav.nav-links > a:nth-of-type(6) — <a> extends 130px past the 640px viewport
   hint: white-space: nowrap keeps text on one line
   source: landing.html:15
   id: a7ac6127cb33
-…
+
+WARN  text-clipped  /landing.html  320–1920px
+  main.wrap > section.features > div.feature — text in <div> is cut off by 123px (overflow: hidden)
+  hint: fixed height with hidden overflow; let the height grow (min-height) at this width
+  source: landing.html:18
+  id: 9265a7061624
+
+WARN  viewport-meta  /landing.html  320–1023px
+  head > meta:nth-of-type(2) — viewport meta blocks pinch zoom (width=device-width, initial-scale=1, maximum-scale=1); WCAG 1.4.4 requires zoom to 200%
+  hint: remove user-scalable=no and maximum-scale below 2
+  id: af7da0852419
+
+WARN  fixed-coverage  /landing.html  430–1023px
+  div.consent — fixed <div> covers 60% of the 520×932 screen
+  hint: shrink it on small screens, make it dismissible, or let it scroll with the page
+  source: landing.html:21
+  id: ce1d7132fefa
+
 4 errors, 3 warnings, 6 info
 ```
 
-![Annotated screenshot at 640 px: the nav's last link, "About us", is outlined in red beyond a dashed red line marking the 640 px screen edge.](docs/assets/example-overflow.jpg)
-
-An excerpt of a real scan of the benchmark's [landing page](bench/site/landing.html), with the screenshot stretchproof took of that issue. The full output is in [docs/USAGE.md](docs/USAGE.md#reading-the-output).
+</details>
 
 > [!NOTE]
 > **Version 0.1.** The CLI is on npm (`npx stretchproof`) and is covered by tests, a benchmark and a clean-install package check on Linux, macOS and Windows. The agent integrations have been installed with each agent's own CLI (except Cursor). Claude Code has passed the full live checklist in a logged-in session, and Gemini CLI checks 2 to 9, guard included; Codex CLI and Copilot CLI have passed the scan, fix and guard checks live; OpenCode's scan, fix and checkpoint gate ran live. **Cursor is implemented but has not been run in a live session.** See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
@@ -50,6 +101,10 @@ An excerpt of a real scan of the benchmark's [landing page](bench/site/landing.h
 
 Most layouts look right at the two or three widths someone checked and break in between. A heading pushes the page sideways at 360 px. A nav overflows only from 640 to 767 px. A card's text gets cut off on a tablet.
 
+<img src="docs/assets/readme/demo-sweep.gif" width="100%" alt="The benchmark landing page stretched from 320 to 1920 pixels, one frame per tested width. Above it, seven lanes show where each issue from the scan fails: offscreen-left from 320 to 767 pixels, page-overflow at 320, at 360 to 480 and at 640 to 767, text-clipped at every width, viewport-meta below 1024 and fixed-coverage from 430 to 1023. A playhead moves across the lanes as the page widens. Past the screen edge, overflowing content is hatched in red, and culprit elements are outlined in red for errors and amber for warnings." />
+
+<sub>The same landing page at each of the 57 widths that scan tested. Every lane is one issue from the scan's JSON, drawn over the widths where it fails; the outlines come from each issue's selector. A nav that breaks only between 640 and 767 px is exactly the kind of bug a spot check at 375 and 1440 misses.</sub>
+
 - **Every width that matters.** About 60 widths per page, including both sides of every breakpoint your own CSS declares, so the 1 px gap between two media queries gets tested.
 - **Measured, not guessed.** Rules run inside the page against bounding boxes, text rectangles and computed styles. Screenshots are evidence for humans, never the detector.
 - **One issue per root cause.** Findings merge across widths, routes and repeated components, so a broken shared header is one issue, not forty.
@@ -57,6 +112,8 @@ Most layouts look right at the two or three widths someone checked and break in 
 - **No account, no AI required.** The engine is a local CLI built on Playwright. The agent integrations are thin layers over it.
 
 ## What it catches
+
+<img src="docs/assets/readme/rules.png" width="100%" alt="Ten cards, one per rule, each with a small phone sketch of the problem. Errors: page-overflow (the page scrolls sideways), content-cut-off (past the edge, and hidden), offscreen-left (starts left of the screen), text-overlap (text drawn on text), viewport-meta (no viewport tag, or zoom blocked). Warnings: text-clipped (text cut off by its box), target-size (tap targets under 24 by 24 pixels), image-distortion (image stretched or squashed), fixed-coverage (a fixed sheet hides the page), small-text (body text under 12 pixels on phones)." />
 
 | Rule | Severity | What it means |
 |---|---|---|
@@ -74,6 +131,17 @@ Most layouts look right at the two or three widths someone checked and break in 
 Thresholds and exceptions for each rule: [docs/rules.md](docs/rules.md).
 
 Each issue comes with the width range where it fails, Tailwind breakpoint names when the project uses Tailwind, the culprit element, measured evidence, a cause hint, the likely source file, and (for up to 20 warnings and errors per scan) a screenshot with the culprit outlined and the screen edge marked.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/example-overflow.jpg" alt="Annotated screenshot at 640 px: the nav's last link, About us, is outlined in red beyond a dashed red line marking the 640 px screen edge." /></td>
+    <td width="50%" valign="top"><img src="docs/assets/example-report.png" alt="The top of a generated report.html: counts of 4 errors, 3 warnings and 6 notes, then the first issue card for page-overflow on /landing.html with its width bar from 320 to 1920 px, element, hint, source, id and an annotated screenshot." /></td>
+  </tr>
+  <tr>
+    <td><sub>The screenshot stretchproof took of the nav issue at 640 px.</sub></td>
+    <td><sub>The HTML report from <code>scan --out report</code>, ready to send to a client.</sub></td>
+  </tr>
+</table>
 
 ## Quick start
 
@@ -139,9 +207,42 @@ Where a platform supports it, the guard re-checks the pages your agent's edits a
 - It never downloads anything, and blocks at most twice per session.
 - Turn it off with `STRETCHPROOF_GUARD=off`, or with `setup <agent> --no-guard`.
 
+```mermaid
+sequenceDiagram
+    participant You
+    participant Agent as AI agent
+    participant Guard as stretchproof guard
+    participant Site as Local dev server
+    Note over Guard,Site: Session start: a quick baseline of up to four routes
+    You->>Agent: "Make the pricing cards wider"
+    Agent->>Agent: Edits UI files
+    Agent->>Guard: About to end the turn
+    Guard->>Site: Re-checks the affected routes at key widths
+    alt The edits introduced a break
+        Guard-->>Agent: Blocks, with only the new issues
+        Agent->>Agent: Fixes them, then tries to finish again
+    else Nothing new
+        Guard-->>Agent: Lets the turn end
+    end
+```
+
 ## How fixes stay safe
 
 The fix skill is the same text for every agent, so these rules cannot drift between them:
+
+```mermaid
+flowchart TD
+    A["Scan every route,<br/>checkpoint start"] --> D["checkpoint save<br/>for one root cause"]
+    D --> E["Minimal edit"]
+    E --> F{"scan --only id"}
+    F -- "STILL FAILING<br/>(up to 3 tries)" --> E
+    F -- "FIXED" --> G{"Re-scan every route<br/>and diff"}
+    F -- "still failing<br/>after 3 tries" --> R["Restore the checkpoint"]
+    G -- "NEW issue or<br/>BROKEN route" --> R
+    G -- "nothing new" --> N["Keep the fix"]
+    N -. "next root cause" .-> D
+    R -. "next root cause" .-> D
+```
 
 - **One root cause at a time,** each with a checkpoint of the files it touches.
 - **A skipped checkpoint is never silent.** During a fix, `scan --only` exits 3 and names every file changed without a checkpoint first. On OpenCode, a plugin refuses that edit before it happens, and refuses dev-server restarts.
@@ -150,9 +251,23 @@ The fix skill is the same text for every agent, so these rules cannot drift betw
 - **No hiding the symptom.** No `overflow-x: hidden` on the page, no hidden content, no text below 12 px.
 - **All-or-nothing restore.** Checkpoint restore validates every file first and refuses symlinks, paths outside the project, malformed manifests and missing file copies.
 
+The same loop by hand, on the landing page from the scan above:
+
+<img src="docs/assets/readme/demo-fix.gif" width="100%" alt="A terminal fixes one issue. It runs checkpoint start, then checkpoint save nav landing.html. A comment says the fix adds flex-wrap: wrap to the nav rule for 640 to 767 pixels. scan --only a7ac6127cb33 prints FIXED, checked 7 widths. A full re-scan finds 6 issues, and diff prints fixed 1, new 0, unchanged 6." />
+
+<sub>Real commands and output, replayed. The fix skill runs the same steps for an agent and restores the checkpoint when the diff shows anything new.</sub>
+
 What stretchproof reads, writes, runs and sends over the network: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## How it works
+
+```mermaid
+flowchart LR
+    A["Plan widths from<br/>your CSS breakpoints"] --> B["Resize<br/>and settle"]
+    B --> C["Measure the<br/>real DOM"]
+    C --> D["Merge by root cause,<br/>find the source"]
+    D --> E["Report"]
+```
 
 1. **Breakpoints from your CSS.** The detector reads every `@media` width condition in the page's stylesheets, including Tailwind v4's range syntax (`@media (width >= 48rem)`), and tests both sides of each boundary. `max-width: 768px` adds 768 and 769 px; `min-width: 768px` adds 767 and 768 px.
 2. **Real mobile emulation.** Below 1024 px the page runs in a touch context with mobile viewport behaviour. A missing viewport tag is reported, then neutralised, so the other rules measure at the real phone width instead of a shrunken 980 px layout.
