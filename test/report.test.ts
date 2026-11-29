@@ -51,6 +51,15 @@ const result = (issues: Issue[]): ScanResult => ({
 const shared = [issue(), issue({ route: '/about', fingerprint: 'zzz999' }), issue({ rule: 'target-size', severity: 'info', groupKey: 'g2' })];
 
 describe('agent format', () => {
+  // Gemini CLI 0.71.1 treats a command argument that also appeared in an earlier command's output as
+  // untrusted, and refuses it in headless mode (asks in interactive mode, even with YOLO). The skills
+  // re-run scans with the URL, so the agent format must not echo it. Seen live on 2026-11-29.
+  test('the header does not repeat the scanned URL', () => {
+    const out = renderAgent(result([issue({})]));
+    expect(out).not.toContain('http://localhost:3000');
+    expect(out).not.toContain('localhost');
+  });
+
   test('one line per group with id, range, selector, evidence, source, hint', () => {
     const out = renderAgent(result(shared));
     const lines = out.split('\n');

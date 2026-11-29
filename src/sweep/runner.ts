@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import type { Browser, BrowserContext, Page } from 'playwright';
+import { launchChromium } from './launch.ts';
 import { aggregate, sortIssues, summarize, type WidthFindings } from '../aggregate/merge.ts';
 import { flipWidths } from '../shared/media.ts';
 // Plain ESM shared with the plugin guard, so both apply the same rule.
@@ -48,8 +49,9 @@ export const DEFAULT_SCAN: Omit<ScanOptions, 'baseUrl' | 'routes'> = {
   timeoutMs: 30_000,
 };
 
-function routeError(err: Error, opts: ScanOptions): string {
+export function routeError(err: Error, opts: ScanOptions): string {
   const first = err.message.split('\n')[0];
+  if (/ERR_ACCESS_DENIED/.test(first)) return `${first} (something, usually a coding agent's sandbox, blocked the browser's connection; run the command outside the sandbox or allow network access)`;
   if (opts.localOnly && /ERR_PROXY_CONNECTION_FAILED/.test(first)) return `blocked: the page sent the browser to a non-local address (local-only mode). ${first}`;
   return first;
 }
@@ -251,7 +253,7 @@ async function scanRoute(browser: Browser, route: string, opts: ScanOptions, sho
 export async function scan(input: Partial<ScanOptions> & Pick<ScanOptions, 'baseUrl' | 'routes'>): Promise<ScanResult> {
   const opts: ScanOptions = { ...DEFAULT_SCAN, ...input };
   const startedAt = new Date();
-  const browser = opts.browser ?? (await chromium.launch());
+  const browser = opts.browser ?? (await launchChromium());
   const shots = { left: opts.screenshots?.max ?? 0 };
   const outcomes: RouteOutcome[] = new Array(opts.routes.length);
   let next = 0;

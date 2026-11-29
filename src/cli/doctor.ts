@@ -1,7 +1,7 @@
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
 import { loadConfigReport } from '../config/load.ts';
+import { ChromiumLaunchError, launchChromium, sandboxBlock } from '../sweep/launch.ts';
 import { isLocalUrl } from '../../plugin/scripts/local-url.mjs';
 
 export interface DoctorCheck {
@@ -92,17 +92,17 @@ export async function runDoctor({ project, url, version, localOnly = false, fetc
   checks.push({ name: 'stretchproof', status: 'ok', detail: version });
 
   try {
-    const browser = await chromium.launch();
+    const browser = await launchChromium();
     checks.push({ name: 'chromium', status: 'ok', detail: `Chromium ${browser.version()}` });
     await browser.close();
   } catch (err) {
     const message = (err as Error).message;
-    const missing = /Executable doesn't exist/.test(message);
+    const missing = /not installed/.test(message) && err instanceof ChromiumLaunchError;
     checks.push({
       name: 'chromium',
       status: 'fail',
       detail: missing ? 'Playwright Chromium is not installed' : message.split('\n')[0],
-      fix: missing ? 'npx playwright install chromium' : 'On Linux, install system libraries with: npx playwright install --with-deps chromium',
+      fix: missing ? 'npx playwright install chromium' : 'Run outside any coding-agent sandbox; on Linux, install system libraries with: npx playwright install --with-deps chromium',
     });
   }
 
@@ -123,6 +123,8 @@ export async function runDoctor({ project, url, version, localOnly = false, fetc
     checks.push({ name: 'server', status: 'warn', detail: 'no URL known', fix: 'Pass a URL (stretchproof doctor http://localhost:3000) or set baseUrl in stretchproof.config.json.' });
   } else {
     checks.push(await checkServer(target, { localOnly, fetchImpl }));
+    const blocked = sandboxBlock(process.env, target);
+    if (blocked) checks.push({ name: 'sandbox', status: 'fail', detail: blocked });
   }
 
   try {

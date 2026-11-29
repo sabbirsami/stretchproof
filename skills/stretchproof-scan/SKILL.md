@@ -10,7 +10,7 @@ metadata:
 
 # stretchproof: responsive audit (read-only)
 
-Run the CLI with `node scripts/sp.mjs <command>` (below: `sp`). The path is relative to this skill's directory: use its absolute path when your shell is in the project root. `sp` finds the project's stretchproof install, a global one, or falls back to `npx stretchproof@^0.1`; if it says Chromium is missing, run `npx playwright install chromium` once, and if anything else fails, run `sp doctor`. Do not edit project files in this skill.
+Run the CLI with `node scripts/sp.mjs <command>` (below: `sp`). The path is relative to this skill's directory: use its absolute path when your shell is in the project root. `sp` finds the project's stretchproof install, a global one, or falls back to `npx stretchproof@^0.1`; if it says Chromium is missing, run `npx playwright install chromium` once; if it says a sandbox blocks the browser or its network, rerun that command outside your sandbox (ask the user to approve it) instead of reinstalling anything; if anything else fails, run `sp doctor`. Do not edit project files in this skill.
 
 1. Find the URL the same way as the fix skill: the user's argument, `stretchproof.config.json`, `.stretchproof/state.json`, a running dev server on a common port that belongs to this project (use it as it is: never stop or restart a server that answers), or, only when nothing answers, start the dev script in the background (and stop it at the end).
 2. Run `sp scan <url> --format agent --out stretchproof-report` (add `--routes /,/about` (one comma-separated value) or `--preset` when the user asked for them).

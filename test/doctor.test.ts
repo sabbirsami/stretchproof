@@ -121,3 +121,17 @@ describe('server check: redirects and --local-only', () => {
     expect(await checkServer(`${base}/loop`)).toMatchObject({ status: 'warn', detail: `${base}/loop redirected more than 5 times` });
   });
 });
+
+test('inside the Codex macOS sandbox, doctor says the browser cannot run there', async () => {
+  const io = captureIo();
+  writeFileSync(join(io.cwd, 'stretchproof.config.json'), JSON.stringify({ baseUrl: server.url }));
+  process.env.CODEX_SANDBOX = 'seatbelt';
+  try {
+    await run(['doctor', '--format', 'json'], io);
+  } finally {
+    delete process.env.CODEX_SANDBOX;
+  }
+  const sandbox = byName(JSON.parse(io.stdout.join('\n')) as Check[], 'sandbox');
+  expect(sandbox?.status).toBe('fail');
+  expect(sandbox?.detail).toMatch(/Chromium cannot run inside the Codex sandbox/);
+});

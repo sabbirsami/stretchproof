@@ -12,7 +12,7 @@ metadata:
 
 You measure, you fix one root cause at a time, you prove nothing else broke. Never claim a fix works without a stretchproof re-check that says so.
 
-Run the CLI with `node scripts/sp.mjs <command>` (below written as `sp`). The path is relative to this skill's directory: use its absolute path when your shell is in the project root. `sp` finds the project's stretchproof install, a global one, or falls back to `npx stretchproof@^0.1`; if it says Chromium is missing, run `npx playwright install chromium` once, and if anything else fails, run `sp doctor`. Run every command from the project root.
+Run the CLI with `node scripts/sp.mjs <command>` (below written as `sp`). The path is relative to this skill's directory: use its absolute path when your shell is in the project root. `sp` finds the project's stretchproof install, a global one, or falls back to `npx stretchproof@^0.1`; if it says Chromium is missing, run `npx playwright install chromium` once; if it says a sandbox blocks the browser or its network, rerun that command outside your sandbox (ask the user to approve it) instead of reinstalling anything; if anything else fails, run `sp doctor`. Run every command from the project root.
 
 ## 1. Get a running site
 

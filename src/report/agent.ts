@@ -11,7 +11,9 @@ export function renderAgent(r: ScanResult, opts: { min?: Severity; limit?: numbe
   const out: string[] = [];
   const known = r.issues.filter((i) => i.known && i.severity !== 'info').length;
   const hidden = min === 'info' ? '' : ` (${r.summary.info} info hidden)`;
-  out.push(`# stretchproof ${r.summary.error} error, ${r.summary.warn} warn${known ? ` (${known} accepted/baseline)` : ''}${hidden} · ${r.summary.routes} routes · ${r.summary.widths} widths · ${r.baseUrl}`);
+  // No URL here: Gemini CLI treats a later command that repeats text from this output (the skills re-run
+  // `scan <url>`) as untrusted and refuses it in headless runs. The agent already knows the URL it passed.
+  out.push(`# stretchproof ${r.summary.error} error, ${r.summary.warn} warn${known ? ` (${known} accepted/baseline)` : ''}${hidden} · ${r.summary.routes} routes · ${r.summary.widths} widths`);
   for (const route of r.routes) if (route.error) out.push(`! route ${route.route} failed: ${route.error}`);
   for (const g of groups.slice(0, limit)) {
     const i = g.issue;

@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync
 import { fileURLToPath } from 'node:url';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { chromium, type Browser } from 'playwright';
+import type { Browser } from 'playwright';
 import { accept, type AcceptedRef, baselineFrom, readRefs, readResult, writeRefs } from '../baseline/files.ts';
 import { listCheckpoints, restoreCheckpoint, saveCheckpoint } from '../baseline/checkpoint.ts';
 import { diffResults, failing } from '../baseline/diff.ts';
@@ -23,6 +23,7 @@ import { renderTerminal } from '../report/terminal.ts';
 import { crawl, mergeRoutes } from '../routes/crawl.ts';
 import { fileRoutes } from '../routes/file-routes.ts';
 import { DEFAULT_SCAN, scan } from '../sweep/runner.ts';
+import { ChromiumLaunchError, launchChromium, sandboxBlock } from '../sweep/launch.ts';
 import { PRESETS, type Preset } from '../sweep/widths.ts';
 import type { Issue, RuleId, ScanResult, Severity } from '../types.ts';
 
@@ -175,15 +176,13 @@ function writeState(project: string, patch: Record<string, unknown>) {
   if (!existsSync(gi)) writeFileSync(gi, '*\n');
 }
 
-async function launch(io: Io): Promise<Browser> {
+async function launch(url?: string): Promise<Browser> {
+  const blocked = url ? sandboxBlock(process.env, url) : null;
+  if (blocked) throw new UsageError(blocked);
   try {
-    return await chromium.launch();
+    return await launchChromium();
   } catch (err) {
-    const msg = (err as Error).message;
-    if (/Executable doesn't exist|browserType.launch/.test(msg)) {
-      throw new UsageError('Chromium is not installed for Playwright. Run: npx playwright install chromium');
-    }
-    io.err(msg);
+    if (err instanceof ChromiumLaunchError) throw new UsageError(err.message);
     throw err;
   }
 }
@@ -297,7 +296,7 @@ async function cmdScan(args: string[], io: Io): Promise<number> {
     rules = [issue.rule];
   }
 
-  const browser = await launch(io);
+  const browser = await launch(baseUrl);
   const outDir = join(stateDir(project), 'last');
   const screenshotDir = join(outDir, 'screenshots');
   try {
@@ -452,7 +451,7 @@ async function cmdRoutes(args: string[], io: Io): Promise<number> {
     io.out(config.routes.join('\n'));
     return 0;
   }
-  const browser = await launch(io);
+  const browser = await launch(baseUrl);
   try {
     io.out((await discoverRoutes(browser, baseUrl, project, num(values['max-routes'], 'max-routes') ?? config.maxRoutes ?? 10, localOnly)).join('\n'));
     return 0;
