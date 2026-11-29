@@ -4,6 +4,10 @@ All notable changes to stretchproof are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+- Redesigned HTML report: a side panel with the summary and a "Where it breaks" chart of every issue across the width range, a width ruler on each issue, and Inter Tight embedded so the report keeps its typeface offline.
+- Sharper, clearer annotated screenshots: captured at 2x, cropped around the element, with a labelled box, a labelled screen-edge line and the off-screen area hatched.
+
 ## [0.1.0] - 2026-11-29
 
 First public release.

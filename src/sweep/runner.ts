@@ -1,6 +1,6 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Browser, BrowserContext, Page } from 'playwright';
+import type { Browser, BrowserContext, CDPSession, Page } from 'playwright';
 import { launchChromium } from './launch.ts';
 import { aggregate, sortIssues, summarize, type WidthFindings } from '../aggregate/merge.ts';
 import { flipWidths } from '../shared/media.ts';
@@ -9,6 +9,7 @@ import { isLocalUrl, LOCAL_ONLY_PROXY } from '../../plugin/scripts/local-url.mjs
 import type { BreakpointScan, Measurement, MeasureOptions, RuleId } from '../shared/types.ts';
 import type { Issue, RouteResult, ScanResult } from '../types.ts';
 import { prepare, resize, settle } from './settle.ts';
+import { INTER_TIGHT } from '../shared/fonts.ts';
 import { heightFor, planWidths, type Preset, splitByTouch } from './widths.ts';
 
 declare const __SP_VERSION__: string;
@@ -140,51 +141,103 @@ async function measureWidths(
   }
 }
 
+/** Annotation colours per severity, matching the HTML report. */
+const SHOT_COLOR: Record<Issue['severity'], string> = { error: '209,41,27', warn: '196,98,10', info: '14,116,144' };
+
+/**
+ * Annotated screenshot of one issue at its worst width: the element boxed and labelled, the screen
+ * edge drawn, anything past it hatched, cropped around the element and captured at 2x for sharpness.
+ * The overlays are removed afterwards; the page is not measured again after screenshots.
+ */
 async function screenshot(page: Page, touch: boolean, issue: Issue, dir: string, file: string): Promise<boolean> {
+  const vw = issue.worstWidth;
+  const vh = heightFor(vw);
+  let cdp: CDPSession | null = null;
   try {
-    await resize(page, issue.worstWidth, heightFor(issue.worstWidth), touch);
+    await resize(page, vw, vh, touch);
+    cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: vw, height: vh, deviceScaleFactor: 2, mobile: touch });
     await settle(page, 0);
-    const box = await page.evaluate((path) => {
-      const el = document.querySelector(path) as HTMLElement | null;
-      if (!el) return null;
-      el.scrollIntoView({ block: 'center', inline: 'nearest' });
-      el.setAttribute('data-stretchproof-outline', '');
-      const style = document.createElement('style');
-      style.id = '__sp_outline';
-      style.textContent =
-        '[data-stretchproof-outline]{outline:3px solid #e5484d!important;outline-offset:-3px!important}' +
-        '#__sp_edge{position:absolute;top:0;width:0;border-left:2px dashed #e5484d;z-index:2147483647;pointer-events:none}' +
-        '#__sp_edge span{position:absolute;top:4px;right:4px;white-space:nowrap;font:600 11px/1.4 system-ui,sans-serif;background:#e5484d;color:#fff;padding:1px 5px;border-radius:3px}';
-      document.head.appendChild(style);
-      // Mark where the screen ends so overflow past it is obvious in the image.
-      const edge = document.createElement('div');
-      edge.id = '__sp_edge';
-      edge.style.left = `${document.documentElement.clientWidth}px`;
-      edge.style.height = `${document.documentElement.scrollHeight}px`;
-      edge.innerHTML = `<span>${document.documentElement.clientWidth}px screen edge</span>`;
-      document.body.appendChild(edge);
-      const r = el.getBoundingClientRect();
-      return { x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight };
-    }, issue.domPath);
-    if (!box) return false;
-    const pad = 48;
-    const vw = issue.worstWidth;
-    const x = Math.max(0, Math.min(box.x - pad, box.docW - vw));
-    const width = Math.min(Math.max(vw, box.w + pad * 2), box.docW - x);
-    const y = Math.max(0, box.y - pad);
-    const height = Math.min(Math.max(box.h + pad * 2, 240), 1400, box.docH - y);
-    await page.screenshot({ path: join(dir, file), type: 'jpeg', quality: 70, fullPage: true, clip: { x, y, width, height } });
+    const label = [issue.tag, ...issue.classes.slice(0, 1)].filter(Boolean).join('.');
+    const clip = await page.evaluate(
+      async ({ path, rgb, font, label }) => {
+        const el = document.querySelector(path) as HTMLElement | null;
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        const root = document.documentElement;
+        const cw = root.clientWidth;
+        const docW = root.scrollWidth;
+        const docH = root.scrollHeight;
+        const b = el.getBoundingClientRect();
+        const r = { left: b.left + scrollX, top: b.top + scrollY, width: b.width, height: b.height };
+        // Crop: the element centred with room around it, wide enough to show what spills past the edge.
+        const pad = 56;
+        const x = Math.max(0, Math.min(r.left - pad, docW - cw));
+        const width = Math.min(Math.max(cw, r.width + pad * 2), docW - x);
+        const height = Math.min(Math.max(r.height + 2 * 72, Math.round(width * 0.62), 260), 1400, docH);
+        let y = Math.max(0, Math.min(r.top + r.height / 2 - height / 2, docH - height));
+        if (r.height < height - 80 && r.top - 36 < y) y = Math.max(0, r.top - 44);
+        const c = (a: number) => `rgba(${rgb},${a})`;
+        // Reports show a shot about 620px wide, so size the annotations to read the same in every crop.
+        const s = Math.min(1.8, Math.max(0.55, width / 620));
+        const px = (n: number) => `${(n * s).toFixed(1)}px`;
+        const line = Math.max(1.5, 2 * s);
+        const style = document.createElement('style');
+        style.id = '__sp_style';
+        style.textContent =
+          `@font-face{font-family:__sp_font;font-weight:600;src:url(data:font/woff2;base64,${font}) format("woff2")}` +
+          '.__sp{position:absolute;z-index:2147483647;pointer-events:none;box-sizing:border-box;margin:0}' +
+          `.__sp_pill{font:600 ${px(11)}/${px(22)} __sp_font,system-ui,sans-serif;height:${px(22)};padding:0 ${px(9)};white-space:nowrap;letter-spacing:0}` +
+          `.__sp_edge{background:#0b130b;color:#dbff83;border-radius:999px;transform-origin:0 0}`;
+        document.head.appendChild(style);
+        const add = (css: string, text = '', cls = '') => {
+          const d = document.createElement('div');
+          d.className = `__sp ${cls}`;
+          d.style.cssText = css;
+          d.textContent = text;
+          root.appendChild(d);
+          return d;
+        };
+        // Everything past the screen edge is off screen: hatch it.
+        if (docW > cw)
+          add(`left:${cw}px;top:${y}px;width:${docW - cw}px;height:${height}px;background:repeating-linear-gradient(135deg,${c(0.2)} 0 2px,transparent 2px 9px),${c(0.06)}`);
+        const o = line + 1;
+        add(`left:${r.left - o}px;top:${r.top - o}px;width:${r.width + 2 * o}px;height:${r.height + 2 * o}px;border:${line}px solid ${c(1)};background:${c(0.08)};box-shadow:0 0 0 1px rgba(255,255,255,.9)`);
+        const tagH = 22 * s;
+        const tagTop = r.top - o - tagH >= y ? r.top - o - tagH : r.top + r.height + o;
+        add(`left:${Math.max(x, r.left - o)}px;top:${tagTop}px;background:${c(1)};color:#fff`, label, '__sp_pill');
+        // Edge labels run down the edge line, inside the off-screen area when it is wide enough.
+        const gap = 6 * s;
+        if (docW > cw || r.left + r.width > cw) {
+          add(`left:${cw - line / 2}px;top:${y}px;width:${line}px;height:${height}px;background:#0b130b;box-shadow:0 0 0 1px rgba(255,255,255,.85)`);
+          const inside = docW - cw >= tagH + gap * 2;
+          const left = inside ? cw + line / 2 + gap + tagH : cw - line / 2 - gap;
+          add(`left:${left}px;top:${y + 12 * s}px;transform:rotate(90deg)`, `${cw}px screen edge`, '__sp_pill __sp_edge');
+        }
+        if (r.left < 0)
+          add(`left:${x + gap + tagH}px;top:${y + 12 * s}px;transform:rotate(90deg)`, `${Math.round(-r.left)}px off screen to the left`, '__sp_pill __sp_edge');
+        await document.fonts.load('600 11px __sp_font').catch(() => undefined);
+        return { x, y, width, height };
+      },
+      { path: issue.domPath, rgb: SHOT_COLOR[issue.severity], font: INTER_TIGHT[600], label },
+    );
+    if (!clip) return false;
+    const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 82, captureBeyondViewport: true, clip: { ...clip, scale: 1 } });
+    await writeFile(join(dir, file), Buffer.from(shot.data, 'base64'));
     return true;
   } catch {
     return false;
   } finally {
     await page
       .evaluate(() => {
-        document.getElementById('__sp_outline')?.remove();
-        document.getElementById('__sp_edge')?.remove();
-        document.querySelectorAll('[data-stretchproof-outline]').forEach((el) => el.removeAttribute('data-stretchproof-outline'));
+        document.getElementById('__sp_style')?.remove();
+        document.querySelectorAll('.__sp').forEach((el) => el.remove());
       })
       .catch(() => undefined);
+    if (cdp) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: vw, height: vh, deviceScaleFactor: 1, mobile: touch }).catch(() => undefined);
+      await cdp.detach().catch(() => undefined);
+    }
   }
 }
 

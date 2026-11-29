@@ -135,7 +135,7 @@ Each issue comes with the width range where it fails, Tailwind breakpoint names 
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/assets/example-overflow.jpg" alt="Annotated screenshot at 640 px: the nav's last link, About us, is outlined in red beyond a dashed red line marking the 640 px screen edge." /></td>
-    <td width="50%" valign="top"><img src="docs/assets/example-report.png" alt="The top of a generated report.html: counts of 4 errors, 3 warnings and 6 notes, then the first issue card for page-overflow on /landing.html with its width bar from 320 to 1920 px, element, hint, source, id and an annotated screenshot." /></td>
+    <td width="50%" valign="top"><img src="docs/assets/example-report.png" alt="The top of a generated report.html: a dark side panel with 4 errors, 3 warnings and 6 notes across 57 widths and a chart of where each issue breaks, beside the first issue, page-overflow on /landing.html at 320 px, with its width ruler, element, hint, id and an annotated screenshot that boxes the overflowing buttons and hatches the area past the screen edge." /></td>
   </tr>
   <tr>
     <td><sub>The screenshot stretchproof took of the nav issue at 640 px.</sub></td>

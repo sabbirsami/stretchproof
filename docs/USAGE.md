@@ -181,7 +181,7 @@ npx stretchproof scan http://localhost:3000 --out stretchproof-report
 
 `stretchproof-report/report.html` is a single file with the screenshots embedded, which you can email or attach to a ticket. Treat it like the pages it shows: for logged-in pages it can contain private data. `report.md` fits a pull request description or a CI job summary. `--format md|html|json|agent` prints a format to standard output instead of the terminal report.
 
-![The top of a generated report.html: the title "Responsive layout check", counts of 4 errors, 3 warnings and 6 notes, and the first issue card for page-overflow on /landing.html with its width bar from 320 to 1920 px, element, text, hint, source file, id and an annotated screenshot.](assets/example-report.png)
+![The top of a generated report.html: a dark side panel says "4 errors, 3 warnings and 6 notes across 57 widths", lists the site, routes, widths and date, and charts where each issue breaks between 320 and 1920 px. Beside it, the first issue, page-overflow on /landing.html at 320 px, shows its width ruler, element, text, hint and id, and an annotated screenshot with the overflowing buttons boxed and the area past the screen edge hatched.](assets/example-report.png)
 
 ## Logged-in pages, monorepos and remote sites
 
