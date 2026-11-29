@@ -28,7 +28,7 @@ ERROR page-overflow  /landing.html  640–767px
 An excerpt of a real scan of the benchmark's [landing page](bench/site/landing.html), with the screenshot stretchproof took of that issue. The full output is in [docs/USAGE.md](docs/USAGE.md#reading-the-output).
 
 > [!IMPORTANT]
-> **Pre-release (0.1).** Not yet published to npm or a plugin marketplace; until then, [install from a checkout](docs/INSTALLATION.md#installing-from-a-local-checkout). The CLI is covered by tests, a benchmark and a clean-install package check. The agent integrations have been installed with each agent's own CLI (except Cursor), and Claude Code has passed the full live checklist in a logged-in session, guard included. OpenCode's scan and fix ran in a live session; Codex, Cursor, Copilot and Gemini CLI have not yet been run in one. See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
+> **Pre-release (0.1).** Not yet published to npm or a plugin marketplace; until then, [install from a checkout](docs/INSTALLATION.md#installing-from-a-local-checkout). The CLI is covered by tests, a benchmark and a clean-install package check. The agent integrations have been installed with each agent's own CLI (except Cursor). Claude Code has passed the full live checklist in a logged-in session, and Gemini CLI checks 2 to 9, guard included; Codex CLI and Copilot CLI have passed the scan, fix and guard checks live; OpenCode's scan, fix and checkpoint gate ran live. Cursor has not yet been run in a live session. See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
 
 ## Contents
 
@@ -122,11 +122,11 @@ Every agent runs the same CLI and the same two skills. They differ only in how t
 | Agent | Integration | Automatic guard | Real install tested | Live session verified |
 |---|---|---|---|---|
 | Claude Code | Native plugin | Yes | ✓ | ✓ (2.1.76, guard included) |
-| Codex CLI | Native plugin | Yes, after `/hooks` trust | ✓ | not yet |
-| Cursor | Skills + hooks via `setup` | Yes | **not tested** | not yet |
-| GitHub Copilot | Skills + hooks via `setup` | Yes (CLI and cloud agent; VS Code in preview) | ✓ (CLI) | not yet |
-| Gemini CLI | Skills + hooks via `setup` | Yes, after trusting the folder | ✓ | not yet |
-| OpenCode | Skills + commands via `setup`, plus a checkpoint gate | No | ✓ | ✓ scan and fix (1.19.3); gate shown with a scripted model |
+| Codex CLI | Native plugin | Yes, once its hooks are trusted | ✓ | ✓ (0.172.0: scan, fix, guard) |
+| Cursor | Skills + hooks via `setup` | Yes, expected (not yet shown) | **not tested** | **not yet**: implemented, not live-verified |
+| GitHub Copilot | Skills + hooks via `setup` | Yes (CLI and cloud agent; VS Code in preview) | ✓ (CLI) | ✓ (CLI 1.0.117: scan, fix, guard) |
+| Gemini CLI | Skills + hooks via `setup` | Yes, after trusting the folder | ✓ | ✓ (0.71.1: checks 2 to 9, guard included) |
+| OpenCode | Skills + commands via `setup`, plus a checkpoint gate | No | ✓ | ✓ (1.19.3: scan, fix, checkpoint gate) |
 | Other Agent Skills clients | Skills via `setup generic` | No | spec-validated | — |
 
 Details, caveats and the verification evidence for each agent: [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Install, update and removal commands: [docs/INSTALLATION.md](docs/INSTALLATION.md). The manual checklist for live verification: [docs/VERIFICATION.md](docs/VERIFICATION.md).
