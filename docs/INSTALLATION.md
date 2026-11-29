@@ -116,4 +116,4 @@ A local or global CLI runs through `node` directly, never through a shell. If th
 
 ## Troubleshooting
 
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md). The usual causes are a missing Chromium, a dev server that is not running, or a hook the agent has not been allowed to run yet (Codex `/hooks`, Gemini's trust prompt, Cursor's workspace trust).
+See [TROUBLESHOOTING.md](TROUBLESHOOTING.md). The usual causes are a missing Chromium, a dev server that is not running, or a hook the agent has not been allowed to run yet (Codex's *Hooks need review* prompt or `/hooks`, Gemini's trust prompt, Cursor's workspace trust). In Codex, the skills' scans also need your approval to run outside Codex's sandbox.

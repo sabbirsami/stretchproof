@@ -12,8 +12,8 @@ stretchproof follows [Semantic Versioning](https://semver.org/). While the versi
 One version number covers everything that ships. These must always agree, and `npm run check:versions` fails when they do not:
 
 - `package.json`
-- `plugin/plugin.json` (Codex, Copilot CLI)
-- `plugin/.claude-plugin/plugin.json` (Claude Code)
+- `plugin/.codex-plugin/plugin.json` (Codex)
+- `plugin/.claude-plugin/plugin.json` (Claude Code, Copilot CLI)
 - the generated skills' metadata (`skills/*/SKILL.md`)
 - `CLI_RANGE` in `plugin/scripts/sp.mjs`, which must accept the new version (update it, and the skills' `npx stretchproof@^0.x` fallback, when the minor changes)
 - a `## [x.y.z]` section in `CHANGELOG.md`
@@ -25,7 +25,7 @@ One version number covers everything that ships. These must always agree, and `n
 
    ```bash
    npm version 0.2.0 --no-git-tag-version
-   # edit plugin/plugin.json and plugin/.claude-plugin/plugin.json to 0.2.0
+   # edit plugin/.codex-plugin/plugin.json and plugin/.claude-plugin/plugin.json to 0.2.0
    # for a new minor: update CLI_RANGE in plugin/scripts/sp.mjs and the skills' npx fallback
    npm run skills
    ```

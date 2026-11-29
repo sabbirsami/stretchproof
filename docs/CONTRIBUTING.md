@@ -78,7 +78,7 @@ Every rule change needs:
 
 stretchproof has one version number for everything that ships. When it changes:
 
-1. Bump `package.json`, `plugin/plugin.json` and `plugin/.claude-plugin/plugin.json` together (`npm version <x.y.z> --no-git-tag-version`, then edit the two plugin manifests).
+1. Bump `package.json`, `plugin/.codex-plugin/plugin.json` and `plugin/.claude-plugin/plugin.json` together (`npm version <x.y.z> --no-git-tag-version`, then edit the two plugin manifests).
 2. For a new minor version, update `CLI_RANGE` in `plugin/scripts/sp.mjs` and the skills' `npx stretchproof@^0.x` fallback.
 3. Run `npm run skills` so the generated skills carry the new version.
 4. Add a `## [x.y.z]` section to [CHANGELOG.md](../CHANGELOG.md).

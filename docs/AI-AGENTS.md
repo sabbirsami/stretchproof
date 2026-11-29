@@ -16,9 +16,9 @@ There are four integration levels:
 | Agent | Level | Skills | Automatic guard | Install |
 |---|---|---|---|---|
 | Claude Code | Native plugin | `/stretchproof:scan`, `/stretchproof:fix` | Yes (`SessionStart` + `Stop` hooks) | `claude plugin marketplace add sabbirsami/stretchproof`<br>`claude plugin install stretchproof@stretchproof` |
-| Codex CLI | Native plugin | `scan`, `fix` (by name or `/skills`) | Yes, once trusted with `/hooks` | `codex plugin marketplace add sabbirsami/stretchproof`<br>`codex plugin add stretchproof@stretchproof` |
+| Codex CLI | Native plugin | `scan`, `fix` (by name or `/skills`) | Yes, once trusted (Codex asks when a session starts, or use `/hooks`) | `codex plugin marketplace add sabbirsami/stretchproof`<br>`codex plugin add stretchproof@stretchproof` |
 | Cursor | Skills + hooks via `setup` | `/stretchproof-scan`, `/stretchproof-fix` | Yes (`.cursor/hooks.json` `stop` hook) | `npx stretchproof setup cursor` |
-| GitHub Copilot (CLI, cloud agent, VS Code) | Skills + hooks via `setup` | `stretchproof-scan`, `stretchproof-fix` | Yes in Copilot CLI and the cloud agent (`.github/hooks` `agentStop`); VS Code hooks are in preview | `npx stretchproof setup copilot` |
+| GitHub Copilot (CLI, cloud agent, VS Code) | Skills + hooks via `setup` (or the plugin, in Copilot CLI) | `stretchproof-scan`, `stretchproof-fix` (plugin: `scan`, `fix`) | Yes in Copilot CLI and the cloud agent (`.github/hooks` `agentStop`); VS Code hooks are in preview | `npx stretchproof setup copilot` |
 | Gemini CLI | Skills + hooks via `setup` | `/stretchproof:scan`, `/stretchproof:fix` | Yes (`AfterAgent` hook), once the folder and hooks are trusted | `npx stretchproof setup gemini` |
 | OpenCode | Skills only (+ commands, checkpoint gate) | `/stretchproof-scan`, `/stretchproof-fix` | No (the checkpoint gate enforces the fix skill's safety rules instead) | `npx stretchproof setup opencode` |
 | Other Agent Skills clients | Skills only | `stretchproof-scan`, `stretchproof-fix` in `.agents/skills` | No | `npx stretchproof setup generic` |
@@ -28,23 +28,22 @@ Update and removal commands are in [INSTALLATION.md](INSTALLATION.md#ai-agents).
 
 ### How it was verified
 
-stretchproof is pre-release. Three kinds of evidence exist:
+stretchproof is pre-release. Four kinds of evidence exist, from weakest to strongest:
 
-1. **Automated tests (every agent).** The guard script is run as a real process with each platform's documented hook input, and its output is checked against that platform's documented format. This includes a real scan that blocks on a planted bug and passes once it is fixed. `setup` is tested against fresh and existing projects for every agent. The skills pass the official Agent Skills validator, and the plugin manifests pass Claude Code's validator and the Agent Plugins schema.
+1. **Automated tests (every agent).** The guard script is run as a real process with each platform's documented hook input, and its output is checked against that platform's documented format. This includes a real scan that blocks on a planted bug and passes once it is fixed. `setup` is tested against fresh and existing projects for every agent. The skills pass the official Agent Skills validator, and the plugin manifests pass Claude Code's validator.
 2. **Real installs (no agent session).** The agent's own CLI installed, listed and removed the integration.
-3. **Live sessions.** A logged-in agent loaded the skills, ran the hooks, and acted on the guard's message. **Done for Claude Code (every check) and OpenCode (scan and fix; it has no guard). Not yet done for Codex, Cursor, Copilot or Gemini CLI.**
+3. **Real agent, scripted model.** The agent's real binary ran with its own provider override pointed at a local stand-in for the model that replays fixed tool calls. No account and no AI is involved, so this proves the agent's side (it loads the skills and hooks, runs them, honours a block and hands the guard's reason back) but not that a real model follows the skills. `test/agents-live.test.ts` (Codex, Copilot CLI, Gemini CLI) and `test/opencode-live.test.ts` (OpenCode) repeat the core of it, opt-in.
+4. **Live sessions.** A logged-in agent with a real model loaded the skills, ran the hooks, and acted on the guard's message. **Done for Claude Code (every check) and OpenCode (scan and fix; it has no guard). Not yet done for Codex, Cursor, Copilot or Gemini CLI.**
 
-The OpenCode checkpoint gate has its own live test against the real OpenCode binary (`test/opencode-live.test.ts`, opt-in): a scripted stand-in for the model drives OpenCode 1.19.3 through an edit without a checkpoint, a checkpoint, the same edit, and `npm run dev`. OpenCode loaded the plugin, refused the first edit and the server restart, passed both refusals back to the model, and allowed the edit once the checkpoint existed.
-
-| Agent | Real install | Live session with guard | Notes |
-|---|---|---|---|
-| Claude Code | ✓ 2.1.76: plugin validated, installed, uninstalled | ✓ 2.1.76, 2026-11-28: baseline, block on a new issue only, silence on non-UI edits and with `STRETCHPROOF_GUARD=off`, the two-block cap, scan and fix skills | Claude Code did not set `CLAUDE_PLUGIN_DATA`, so the guard kept its state in the temp folder. |
-| Codex CLI | ✓ 0.171.0: marketplace add, install, skills visible to the model, removal | not yet | Hooks not yet trusted and run in a session. |
-| Cursor | **not tested** | not yet | No Cursor install was available. Skills and hooks follow Cursor's documentation; the hook input and output are tested against its documented contract only. |
-| GitHub Copilot CLI | ✓ 1.0.114: skills listed, plugin installed and removed | not yet | Cloud agent and VS Code not tested. |
-| Gemini CLI | ✓ 0.70.0: skills listed, both hooks registered, removal | not yet | A live session needs a Gemini API key or Vertex AI: on 2026-11-28, Gemini CLI 0.71.1 refused a personal Google login ("no longer supported for Gemini Code Assist for individuals"). |
-| OpenCode | ✓ 1.19.3: skills and commands loaded, removal | — (no guard) | Live session 2026-11-28 with a free model: `/stretchproof-scan` found the known error and `/stretchproof-fix` fixed it (confirmed by a separate scan), but the model skipped the checkpoint step and restarted the dev server. The checkpoint gate added since then refuses both, shown against OpenCode 1.19.3 with a scripted model (2026-11-29). A rerun of the fix skill with a stronger model is still to do: OpenCode's free models hit their usage limit. |
-| Other Agent Skills clients | Skills pass `skills-ref` | — (no guard) | Antigravity CLI and others not tested. |
+| Agent | Real install | Real agent, scripted model (2026-11-29) | Live session with a real model | Notes |
+|---|---|---|---|---|
+| Claude Code | ✓ 2.1.76: plugin validated, installed, uninstalled | — | ✓ 2.1.76, 2026-11-28: every check, see [VERIFICATION.md](VERIFICATION.md#results-log) | Claude Code did not set `CLAUDE_PLUGIN_DATA`, so the guard kept its state in the temp folder. |
+| Codex CLI | ✓ 0.172.0: marketplace add, install, skills in the model's prompt, hook trust prompt, removal | ✓ 0.172.0: guard (baseline, block, fix, silence, two-block cap, `STRETCHPROOF_GUARD=off`); scan and fix skills with checkpoint, `FIXED`, rollback and `UNPROTECTED`; the fix skill in the interactive TUI with the default sandbox and one approval | not yet | Before 2026-11-29 the plugin used a root Agent Plugins manifest, whose hooks Codex ignores: the guard never ran. Fixed. |
+| Cursor | ✓ Agent CLI 2026.11.22-e9042b2 installed | not possible: Cursor's model API is not open to a stand-in | not yet | The hook contract was read from the shipped CLI's code: its hook runner sends `conversation_id`, `session_id` (falling back to `conversation_id`) and `workspace_roots`, applies `loop_limit` to `stop` hooks, and continues the agent with `followup_message` (it also turns `decision: "block"` into one). Its code refers to `.agents/skills`; that it loads them is unverified. |
+| GitHub Copilot CLI | ✓ 1.0.117: `setup`, plugin from a marketplace, skills in the model's prompt, removal | ✓ 1.0.117 (BYOK, offline): every guard, scan and fix check, through `setup` and through the plugin | not yet | Cloud agent and VS Code not tested. |
+| Gemini CLI | ✓ 0.71.1: skills listed, hooks registered (with Gemini's project-hook warning), removal | ✓ 0.71.1: every guard, scan and fix check, `STRETCHPROOF_GUARD=off` reached the hook | not yet | A live session needs a Gemini API key or Vertex AI: on 2026-11-28 Gemini CLI 0.71.1 refused a personal Google login. A scripted run found Gemini refusing the fix skill's re-scans; fixed (see [Gemini CLI](#gemini-cli)). |
+| OpenCode | ✓ 1.19.3: skills and commands loaded, removal | ✓ 1.19.3: the checkpoint gate refused an unprotected edit and a server restart | ✓ partly, 2026-11-28 | Live: `/stretchproof-scan` found the known error and `/stretchproof-fix` fixed it, but the free model skipped the checkpoint and restarted the dev server; the gate added since then refuses both. A live rerun with a stronger model is still to do. |
+| Other Agent Skills clients | Skills pass `skills-ref` | — | — | Antigravity CLI and others not tested. |
 
 The step-by-step checklist for a live session, and its results log, are in [VERIFICATION.md](VERIFICATION.md). Until an agent's row there is complete, treat its guard as expected to work but unproven.
 
@@ -96,12 +95,13 @@ The plugin contains the two skills and two hooks: `SessionStart` (asynchronous, 
 
 ### Codex CLI
 
-Codex reads the plugin's portable manifest (`plugin/plugin.json`, Agent Plugins 1.0.0) and the repository's `.agents/plugins/marketplace.json`. The hook file is the same one Claude Code uses.
+Codex reads the plugin's `plugin/.codex-plugin/plugin.json` and the repository's `.agents/plugins/marketplace.json`. The hook file is the same one Claude Code uses. Checked with Codex CLI 0.172.0 on 2026-11-29:
 
-- Codex runs plugin hooks only after you review and trust them with `/hooks`. A plugin update that changes a hook script asks again.
-- Codex documents that it sets `CLAUDE_PLUGIN_ROOT` for plugin hooks, so the hook commands work unchanged. This is taken from Codex's documentation; no hook has run in a live Codex session yet.
-- The hook file is shared with Claude Code and passes no `--agent`, so the guard runs with its Claude-compatible adapter (the input and output fields are the same). Its session state goes to the plugin data folder Codex provides, or else to `<temp dir>/stretchproof-guard-<uid>/claude/`.
-- The session-start hook relies on `"async": true` so it does not delay the session. Whether Codex honours `async` is unverified; if it does not, starting a session can wait up to two minutes for the baseline scan.
+- **Trust.** Codex runs plugin hooks only after you trust them. It asks when a session starts (*Hooks need review*: review, trust all, or continue without them), and `/hooks` lists and trusts them later. It asks again after every plugin update.
+- **Manifest.** Codex prefers a root Agent Plugins `plugin.json` over `.codex-plugin/plugin.json` but does not load hooks from it, even though OpenAI's build guide describes `extensions["com.openai"].hooks`. stretchproof therefore ships no root `plugin.json`.
+- **Environment.** Codex sets `CLAUDE_PLUGIN_ROOT` and `PLUGIN_DATA` for plugin hooks, so the hook commands work unchanged and the guard keeps its state in `~/.codex/plugins/data/stretchproof-stretchproof/`. The hooks pass no `--agent`, so the guard uses its Claude-compatible adapter (Codex sends the same fields).
+- **Async.** Codex honours `"async": true`: `/hooks` shows the session-start hook as *Async*, so the baseline does not hold up the session.
+- **Sandbox.** Codex runs the agent's shell commands in a macOS sandbox in which Chromium cannot start. The guard is not affected (hooks run outside the sandbox). The scan and fix skills are: their first scan stops with a message asking to run outside the sandbox, the agent asks, and Codex shows an approval prompt. *Yes, and don't ask again for commands that start with `node …/sp.mjs`* covers the rest of the session. With that one approval the fix skill ran end to end in the interactive TUI. `codex exec` cannot ask, so its runs need `--sandbox danger-full-access` (only in a disposable environment). See [TROUBLESHOOTING.md](TROUBLESHOOTING.md#chromium-cannot-run-inside-the-codex-sandbox).
 
 ### Cursor
 
@@ -110,7 +110,7 @@ Codex reads the plugin's portable manifest (`plugin/plugin.json`, Agent Plugins 
 - `sessionStart` records the session start and starts the baseline scan in the background.
 - `stop` runs the check. Its `loop_limit` of 2 matches the guard's own cap.
 
-Cursor runs project hooks from the project root, and only in a trusted workspace. It keys both hooks on `conversation_id`, which every Cursor hook carries.
+Cursor runs project hooks from the project root, and only in a trusted workspace. The guard keys both hooks on `conversation_id`, which every Cursor hook carries. The Cursor Agent CLI (2026.11.22-e9042b2) code confirms the `stop` hook's `followup_message` and `loop_limit` handling; no Cursor session has run the hooks yet.
 
 ### GitHub Copilot
 
@@ -119,7 +119,7 @@ Cursor runs project hooks from the project root, and only in a trusted workspace
 - The cloud agent reads hooks only from the default branch, so commit the file there.
 - Copilot ends a turn after 8 consecutive blocks whatever the hook says; the guard's own cap is 2.
 - VS Code reads the same file. Its hook support is in preview.
-- The Copilot CLI plugin install (`copilot plugin marketplace add sabbirsami/stretchproof`, then `copilot plugin install stretchproof@stretchproof`) brings the skills but not the guard.
+- In Copilot CLI you can install the plugin instead (`copilot plugin marketplace add sabbirsami/stretchproof`, then `copilot plugin install stretchproof@stretchproof`). Copilot CLI 1.0.117 reads its `.claude-plugin/plugin.json` and runs its Claude-format hooks too, so the plugin brings the skills (as `scan` and `fix`) **and** the guard, with state in `~/.copilot/plugin-data/`. Use either the plugin or `setup copilot`, not both: with both, each turn is scanned twice (Copilot still passes on one block).
 
 ### Gemini CLI
 
@@ -133,7 +133,8 @@ Things to know:
 
 - Gemini skips project skills and hooks until the folder is trusted.
 - It warns before running a new or changed project hook.
-- It runs hooks with a reduced environment, so variables such as `STRETCHPROOF_BIN` or `STRETCHPROOF_GUARD` may not reach the guard. Install the CLI as a project dependency, and use `setup gemini --no-guard` or `--remove` to turn the guard off.
+- Gemini's documentation describes a reduced environment for hooks. In Gemini CLI 0.71.1, `STRETCHPROOF_GUARD=off` did reach the guard; still install the CLI as a project dependency rather than relying on `STRETCHPROOF_BIN`, and use `setup gemini --no-guard` or `--remove` to turn the guard off for good.
+- Gemini refuses (in headless `gemini -p` runs) or asks about (interactively, even in YOLO mode) a shell command that repeats text from an earlier command's output. stretchproof's agent output therefore does not print the scanned URL, which the skills pass to every re-scan.
 - Google moved free-tier and Google One users from Gemini CLI to Antigravity CLI on 2026-06-18. Antigravity reads `.agents/skills` too, but stretchproof has not been tested there.
 
 ### OpenCode
