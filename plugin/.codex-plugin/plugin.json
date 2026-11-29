@@ -1,0 +1,32 @@
+{
+  "name": "stretchproof",
+  "version": "0.1.0",
+  "description": "Sweep your site across every viewport width, measure the real DOM for layout breaks, and fix them at the source without breaking other widths. Includes a guard that re-checks edited pages before the agent finishes.",
+  "author": {
+    "name": "sabbirsami",
+    "url": "https://github.com/sabbirsami"
+  },
+  "homepage": "https://github.com/sabbirsami/stretchproof",
+  "repository": "https://github.com/sabbirsami/stretchproof",
+  "license": "MIT",
+  "keywords": [
+    "responsive",
+    "layout",
+    "overflow",
+    "mobile",
+    "wcag",
+    "playwright",
+    "tailwind"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "stretchproof",
+    "shortDescription": "Find and fix responsive layout breaks at every screen width",
+    "developerName": "sabbirsami",
+    "category": "Coding",
+    "capabilities": [],
+    "websiteURL": "https://github.com/sabbirsami/stretchproof",
+    "defaultPrompt": "Use stretchproof to find and fix responsive layout bugs in this project"
+  }
+}

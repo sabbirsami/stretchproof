@@ -14,7 +14,7 @@ const json = (p) => JSON.parse(read(p));
 export function checkVersions(tag) {
   const v = json('package.json').version;
   const problems = [];
-  for (const p of ['plugin/plugin.json', 'plugin/.claude-plugin/plugin.json']) {
+  for (const p of ['plugin/.codex-plugin/plugin.json', 'plugin/.claude-plugin/plugin.json']) {
     if (json(p).version !== v) problems.push(`${p} has version ${json(p).version}, package.json has ${v}`);
   }
   for (const s of ['stretchproof-scan', 'stretchproof-fix']) {

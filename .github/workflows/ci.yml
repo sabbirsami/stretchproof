@@ -99,8 +99,8 @@ jobs:
           for dir in plugin/skills/scan plugin/skills/fix skills/stretchproof-scan skills/stretchproof-fix; do
             uvx --from "$SKILLS_REF" skills-ref validate "$dir"
           done
-      # The portable plugin manifest (Codex, Copilot CLI) is validated against the vendored
-      # Agent Plugins 1.0.0 JSON Schema in test/manifests.test.ts, which the test job runs.
+      # The Codex plugin manifest (plugin/.codex-plugin/plugin.json) is checked in
+      # test/manifests.test.ts, which the test job runs.
 
   package:
     name: package (${{ matrix.os }}, Node ${{ matrix.node }})
