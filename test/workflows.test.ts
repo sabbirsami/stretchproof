@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 // Policy checks for .github: plain text rules, so no YAML dependency is needed.
 const workflows = readdirSync('.github/workflows')
@@ -42,7 +42,7 @@ describe('GitHub workflows', () => {
       read(f)
         .split('\n')
         .filter((l) => /^\s+[\w-]+: write\b/.test(l))
-        .map((l) => `${f.split('/').pop()}: ${l.trim().replace(/\s*#.*/, '')}`),
+        .map((l) => `${basename(f)}: ${l.trim().replace(/\s*#.*/, '')}`),
     );
     expect(writes.sort()).toEqual(
       [

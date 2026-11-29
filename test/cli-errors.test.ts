@@ -52,7 +52,8 @@ test('accept without a previous scan says what to do', async () => {
   const io = captureIo();
   expect(await run(['accept', 'abc', '--reason', 'r'], io)).toBe(2);
   oneLine(io);
-  expect(io.stderr[0]).toMatch(/\.stretchproof\/last\/result\.json not found; run stretchproof scan first$/);
+  // The path is native: backslashes on Windows.
+  expect(io.stderr[0]).toMatch(/\.stretchproof[\\/]last[\\/]result\.json not found; run stretchproof scan first$/);
 });
 
 test('accept names the file an unknown id was looked up in', async () => {
