@@ -45,6 +45,7 @@ Everything runs locally with your user's permissions. None of it needs an accoun
 | Fix session (start time) and the result it began from | `.stretchproof/fix-session.json`, `.stretchproof/before.json` | `checkpoint start` (`checkpoint clear` removes the session file) |
 | Agent integration files | only the paths in [INSTALLATION.md](INSTALLATION.md#what-setup-writes), or `~/.agents/skills/stretchproof-{scan,fix}` with `--user` | `setup` |
 | Guard session state | `<agent's plugin data folder>/sessions/<session>.json` when the agent provides one (`CLAUDE_PLUGIN_DATA` or `PLUGIN_DATA`), else `<temp dir>/stretchproof-guard-<uid>/<agent>/sessions/<session>.json` | the guard |
+| The guard's last check, so `accept --from` can find the issue it reported | `.stretchproof/guard/result.json` | the guard, when it scans before a turn ends |
 
 Notes:
 
@@ -86,7 +87,7 @@ Installing Chromium (`npx playwright install chromium`) downloads it from Playwr
 
 ## Hooks and trust prompts
 
-Only the guard runs automatically. It runs when a session starts and when the agent is about to end a turn. It does nothing unless UI files (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.css`, `.scss`, `.sass`, `.less`, `.mdx`) changed and a local dev server is known. It never edits files; it can only ask the agent to keep working, at most twice per session. It always exits with code 0, so a problem in the guard never breaks the agent session. `STRETCHPROOF_GUARD=off` turns it off.
+Only the guard runs automatically. It runs when a session starts and when the agent is about to end a turn. It does nothing unless UI files (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.css`, `.scss`, `.sass`, `.less`, `.mdx`) changed and a local dev server is known. It never edits your files (it writes only its own `.stretchproof/guard/result.json`); it can only ask the agent to keep working, at most twice per session. It always exits with code 0, so a problem in the guard never breaks the agent session. `STRETCHPROOF_GUARD=off` turns it off.
 
 | Agent | Where the hooks are | Consent |
 |---|---|---|

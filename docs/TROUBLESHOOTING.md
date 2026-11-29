@@ -14,7 +14,7 @@ Run that command once per machine. On Linux (including CI), use `npx playwright 
 
 `Chromium cannot run inside the Codex sandbox on macOS (…). Run this command outside the sandbox: Codex asks you to approve that.`
 
-Codex runs the agent's shell commands in a macOS sandbox that blocks a system service Chromium needs, so no browser can start there (checked with Codex CLI 0.172.0). The guard is not affected, because Codex runs hooks outside the sandbox. For the scan and fix skills, the agent asks to run the stretchproof command outside the sandbox and Codex shows *Would you like to run the following command?* Choose **Yes, and don't ask again for commands that start with `node …/sp.mjs`** to approve the stretchproof CLI for the rest of the session. In `codex exec`, which cannot ask, use `--sandbox danger-full-access` only in a disposable environment.
+Codex runs the agent's shell commands in a macOS sandbox that blocks a system service Chromium needs, so no browser can start there (checked with Codex CLI 0.172.0). The guard is not affected, because Codex runs hooks outside the sandbox. For the scan and fix skills, the agent asks to run the stretchproof command outside the sandbox and Codex shows *Would you like to run the following command?* Choose **Yes, and don't ask again for commands that start with `node …/sp.mjs`** to approve the stretchproof CLI; Codex saves that as a rule (`~/.codex/rules/default.rules`) for later sessions too. In `codex exec`, which cannot ask, use `--sandbox danger-full-access` only in a disposable environment.
 
 When only network access is off (`the Codex sandbox has network access turned off`), the same approval works, or set `network_access = true` under `[sandbox_workspace_write]` in `~/.codex/config.toml`.
 
@@ -45,6 +45,7 @@ That is the normal state: it only speaks when your edits introduced a new warnin
 - **It already blocked twice this session.** After two blocks it lets the turn end. Claude Code, Codex and Gemini CLI show a note once; Cursor and Copilot show nothing.
 - **The agent has not allowed the hook yet.**
   - Codex: trust the hooks when Codex asks at the start of a session (*Hooks need review*), or later with `/hooks`. Codex asks again after every plugin update.
+  - Copilot CLI: trust the folder (*Yes, and remember this folder*) the first time Copilot starts there. Headless `copilot -p` does not ask, and runs no project hooks in an untrusted folder.
   - Gemini CLI: trust the folder, then approve the new project hooks.
   - Cursor: trust the workspace.
 - **It is turned off.** `STRETCHPROOF_GUARD=off` is set in the environment.

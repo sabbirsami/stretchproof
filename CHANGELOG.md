@@ -32,6 +32,8 @@ First public release.
 - The fix and scan skills never stop or restart a dev server that is already answering, and start one only when nothing answers.
 - The guard's session baseline covers `/`, the routes in `stretchproof.config.json` and the project's page files, top-level `*.html` included, so an issue that was there before the session is never blamed on the agent.
 - The guard keeps its session state when Claude Code re-runs `SessionStart` after compacting, so issues introduced before a compaction are still caught and the two-block cap still holds.
+- The guard's block message gives a working accept command (`accept <id> --from .stretchproof/guard/result.json`), and says when the quick check skipped widths above a failing range (`passes from 768px; widths in between were not checked`), so an agent's fix covers the whole range. Both came from a live Codex session.
+- Inside a known sandbox, `doctor` no longer reports the dev server as down or suggests starting one, and the skills run `sp doctor <url>` before deciding nothing answers: in a live Codex session a sandboxed `curl` failed and the model tried to start a second server.
 - The agent report no longer repeats the scanned URL. Gemini CLI 0.71.1 refuses (in headless runs) or asks about (interactively, even in YOLO mode) a command that reuses text from an earlier command's output, which blocked the fix skill's re-scans.
 - Inside the Codex sandbox on macOS, where Chromium cannot start, `scan`, `routes` and `doctor` say so and ask for the command to run outside the sandbox (Codex's approval prompt), instead of reporting Chromium as not installed. Any other launch failure is reported with its cause; only a missing browser is called "not installed".
 
@@ -42,7 +44,7 @@ First public release.
 
 ### Documentation
 - Guides for installation, usage, the CLI reference, configuration, AI agents, architecture, CI, troubleshooting, the security model, contributing and releasing, with real scan output and screenshots.
-- Each agent's integration level and exactly how it was verified: Claude Code passed the full live checklist, guard included; OpenCode's scan and fix ran in a live session, and its checkpoint gate was run against OpenCode 1.19.3 with a scripted model; Codex, Copilot CLI and Gemini CLI ran every guard, scan and fix check in their real binaries with a scripted model (no account); none has had a logged-in session with a real model yet; Cursor's hook contract was checked against its shipped CLI only.
+- Each agent's integration level and exactly how it was verified: Claude Code passed the full live checklist, guard included; OpenCode's scan and fix ran in a live session, and its checkpoint gate was run against OpenCode 1.19.3 with a scripted model; Codex CLI and Copilot CLI passed the scan, fix and guard checks in live, logged-in sessions; Codex, Copilot CLI and Gemini CLI also ran every check in their real binaries with a scripted model (no account); Gemini CLI has had no logged-in session; Cursor's hook contract was checked against its shipped CLI only.
 - A live verification checklist per agent, with a small test project (`examples/live-check`) and a results log.
 - Security policy, code of conduct, support guide, issue forms and pull request template.
 
