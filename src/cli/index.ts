@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Browser } from 'playwright';
 import { accept, type AcceptedRef, baselineFrom, readRefs, readResult, writeRefs } from '../baseline/files.ts';
-import { listCheckpoints, restoreCheckpoint, saveCheckpoint } from '../baseline/checkpoint.ts';
+import { ignoreStateDir, listCheckpoints, restoreCheckpoint, saveCheckpoint } from '../baseline/checkpoint.ts';
 import { diffResults, failing } from '../baseline/diff.ts';
 import { type IssueRef, sameIssue, toRef } from '../baseline/match.ts';
 import { ALL_RULES, loadConfig, loadConfigReport } from '../config/load.ts';
@@ -172,8 +172,7 @@ function writeState(project: string, patch: Record<string, unknown>) {
   mkdirSync(dir, { recursive: true });
   const p = join(dir, 'state.json');
   writeFileSync(p, `${JSON.stringify({ ...readState(project), ...patch }, null, 2)}\n`);
-  const gi = join(dir, '.gitignore');
-  if (!existsSync(gi)) writeFileSync(gi, '*\n');
+  ignoreStateDir(dir);
 }
 
 async function launch(url?: string): Promise<Browser> {
@@ -521,7 +520,7 @@ function cmdCheckpoint(args: string[], io: Io): number {
     const before = join(stateDir(project), 'before.json');
     const result = loadResult(from, '; run stretchproof scan first');
     mkdirSync(stateDir(project), { recursive: true });
-    if (!existsSync(join(stateDir(project), '.gitignore'))) writeFileSync(join(stateDir(project), '.gitignore'), '*\n');
+    ignoreStateDir(stateDir(project));
     if (resolve(from) !== resolve(before)) copyFileSync(from, before);
     writeFileSync(sessionPath, `${JSON.stringify({ startedAt: new Date().toISOString(), before: '.stretchproof/before.json' }, null, 2)}\n`);
     io.out(`fix session started: ${result.issues.length} issue(s) kept in .stretchproof/before.json. Save a checkpoint before every edit: stretchproof checkpoint save <id> <files...>`);

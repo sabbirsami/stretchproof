@@ -13,14 +13,14 @@ const markdown = execFileSync('git', ['ls-files', '--cached', '--others', '--exc
 const stripFences = (md: string) => md.replace(/^(```|~~~)[\s\S]*?^\1/gm, '');
 const stripCode = (md: string) => stripFences(md).replace(/`[^`\n]*`/g, '');
 
-/** GitHub's heading anchor: lowercase, drop punctuation except hyphens and spaces, spaces to hyphens. */
-const stripTags = (text: string) => {
-  // Repeat until nothing changes, so a tag split around another (<<b>b>) cannot survive.
-  for (let prev = ''; prev !== text; ) [prev, text] = [text, text.replace(/<[^>]*>/g, '')];
-  return text;
-};
+/**
+ * GitHub's heading anchor: lowercase, drop punctuation except hyphens and spaces, spaces to hyphens.
+ * No tag stripping: GitHub slugs the rendered text, so `UNPROTECTED <file>` keeps "file".
+ */
 const slug = (heading: string) =>
-  stripTags(heading.trim().toLowerCase())
+  heading
+    .trim()
+    .toLowerCase()
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s/g, '-');

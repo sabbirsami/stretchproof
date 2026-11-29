@@ -30,6 +30,18 @@ export function insideProject(root: string, file: string): string {
 }
 
 /**
+ * Make the state folder ignore itself (`.gitignore` with `*`), whichever command creates it first, so
+ * results and file copies never get committed. Create-only, in one step: an existing file is kept.
+ */
+export function ignoreStateDir(dir: string): void {
+  try {
+    writeFileSync(join(dir, '.gitignore'), '*\n', { flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+  }
+}
+
+/**
  * A project file's bytes, or null when it does not exist. Opened once without following a symlink
  * (O_NOFOLLOW where the platform has it) and checked on that descriptor, so the file cannot be
  * swapped between the check and the read.
@@ -63,8 +75,7 @@ export function saveCheckpoint(root: string, id: string, files: string[]): Manif
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'files'), { recursive: true });
   // The state folder ignores itself, whichever command creates it first, so file copies never get committed.
-  const ignore = join(root, '.stretchproof', '.gitignore');
-  if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
+  ignoreStateDir(join(root, '.stretchproof'));
   const manifest: Manifest = { id, createdAt: new Date().toISOString(), files: [] };
   rels.forEach((rel, i) => {
     const body = contents[i];
