@@ -5,6 +5,8 @@
 //   guard.mjs baseline --agent <a> --session <id> --project <dir>   (internal, spawned by --detach)
 // Always exits 0 so a hook problem never breaks the agent session; a block is printed as JSON on stdout.
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatOutput, guardDataDir, normalizeInput, parseArgs, scanHint } from './guard-agents.mjs';
 import { onSessionStart, onStop, pageRoutes, probe, readJson, readKnown, stateFile, writeJson } from './guard-lib.mjs';
@@ -24,7 +26,23 @@ async function readStdin() {
 const reachable = probe;
 const allowRemote = () => process.env.STRETCHPROOF_GUARD_ALLOW_REMOTE === '1';
 
-function scanner(projectDir) {
+// Where the stop check keeps its last result, so `stretchproof accept <id> --from <this>` can find the
+// issue it reported. Not .stretchproof/last/: a fix session in progress keeps its own results there.
+export const GUARD_RESULT = '.stretchproof/guard/result.json';
+
+function saveResult(projectDir, json) {
+  try {
+    const state = join(projectDir, '.stretchproof');
+    const fresh = !existsSync(state);
+    mkdirSync(join(state, 'guard'), { recursive: true });
+    if (fresh) writeFileSync(join(state, '.gitignore'), '*\n');
+    writeFileSync(join(projectDir, GUARD_RESULT), json);
+  } catch {
+    // a read-only project only loses the accept shortcut
+  }
+}
+
+function scanner(projectDir, { save = false } = {}) {
   return async (url, routes) => {
     const cli = resolveCli(projectDir, { ...process.env, STRETCHPROOF_NO_INSTALL: '1' });
     if (!cli.compatible) return null;
@@ -36,7 +54,9 @@ function scanner(projectDir) {
     const r = spawnSync(cli.cmd, args, { cwd: projectDir, encoding: 'utf8', timeout: 75_000, maxBuffer: 32 * 1024 * 1024, shell: Boolean(cli.shell) });
     if (r.status !== 0 || !r.stdout) return null;
     try {
-      return JSON.parse(r.stdout);
+      const result = JSON.parse(r.stdout);
+      if (save) saveResult(projectDir, r.stdout);
+      return result;
     } catch {
       return null;
     }
@@ -94,7 +114,7 @@ async function main() {
     projectDir,
     state: readJson(file, {}),
     reachable,
-    scan: scanner(projectDir),
+    scan: scanner(projectDir, { save: true }),
     known: readKnown(projectDir),
     allowRemote: allowRemote(),
     scanHint: scanHint(args.agent),

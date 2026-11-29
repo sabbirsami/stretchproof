@@ -193,13 +193,24 @@ export function newIssues(result, { baseline = {}, known = [], changed = [] }) {
 
 const rangeText = (ranges) => ranges.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(', ') + 'px';
 
-export function blockReason(issues) {
+/**
+ * The guard scans few widths (quick preset): when the next checked width above a failing range is not
+ * adjacent, say so, or an agent scopes its fix to the last failing width and leaves the gap broken.
+ */
+function gapText(issue, result) {
+  const end = Math.max(...(issue.ranges ?? []).map(([, b]) => b));
+  const widths = (result?.routes ?? []).find((r) => r.route === issue.route)?.widths ?? [];
+  const next = [...widths].sort((a, b) => a - b).find((w) => w > end);
+  return next && next > end + 1 ? ` (passes from ${next}px; widths in between were not checked)` : '';
+}
+
+export function blockReason(issues, result) {
   const lines = issues.slice(0, 8).map((i) => {
     const src = (i.source ?? []).find((h) => h.file);
-    return `- ${i.severity} ${i.rule} on ${i.route} at ${rangeText(i.ranges)}${i.breakpoint ? ` (${i.breakpoint})` : ''}: ${i.message} [${i.selector}]${src ? ` — likely ${src.file}${src.line ? `:${src.line}` : ''}` : ''} (id ${i.fingerprint})`;
+    return `- ${i.severity} ${i.rule} on ${i.route} at ${rangeText(i.ranges)}${gapText(i, result)}${i.breakpoint ? ` (${i.breakpoint})` : ''}: ${i.message} [${i.selector}]${src ? ` — likely ${src.file}${src.line ? `:${src.line}` : ''}` : ''} (id ${i.fingerprint})`;
   });
   const more = issues.length > 8 ? `\n…and ${issues.length - 8} more.` : '';
-  return `stretchproof: your edits introduced ${issues.length} responsive layout issue${issues.length === 1 ? '' : 's'}:\n${lines.join('\n')}${more}\nFix them at the source (no overflow-x: hidden on html/body). If one is intentional, run \`npx stretchproof accept <id> --reason "…"\`.`;
+  return `stretchproof: your edits introduced ${issues.length} responsive layout issue${issues.length === 1 ? '' : 's'}:\n${lines.join('\n')}${more}\nFix them at the source (no overflow-x: hidden on html/body). If one is intentional, run \`npx stretchproof accept <id> --from .stretchproof/guard/result.json --reason "…"\`.`;
 }
 
 /**
@@ -257,7 +268,7 @@ export async function onStop(input, deps) {
   if (!result) return { output: null, state: checked };
   const fresh = newIssues(result, { baseline: state.baseline, known: deps.known ?? [], changed });
   if (!fresh.length) return { output: null, state: checked };
-  return { output: { decision: 'block', reason: blockReason(fresh) }, state: { ...checked, blocks: state.blocks + 1 } };
+  return { output: { decision: 'block', reason: blockReason(fresh, result) }, state: { ...checked, blocks: state.blocks + 1 } };
 }
 
 /** SessionStart hook: remember when the session began and capture a quick baseline. */

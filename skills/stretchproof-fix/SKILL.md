@@ -18,9 +18,10 @@ Run the CLI with `node scripts/sp.mjs <command>` (below written as `sp`). The pa
 
 1. URL from, in order: the user's argument, `stretchproof.config.json` `baseUrl`, `.stretchproof/state.json` `baseUrl`.
 2. Otherwise check common dev ports (3000, 5173, 4321, 8080, 4200, 8000) with `curl -s -o /dev/null -w '%{http_code}'` and confirm the page belongs to this project (title or a visible string from the code).
-3. **If a server answers, use it exactly as it is.** Never stop, restart, or start a second dev server while one answers, at any point in this workflow: hot-reloading servers pick up edits on their own, and static servers need nothing. A restart is the user's call; ask them.
-4. Only when nothing answers, start the project's dev script (`dev`, then `start`) as a background process, wait until the URL answers 200, and remember that you started it.
-5. If Chromium is missing, the CLI says so: run `npx playwright install chromium` once.
+3. **Before you decide that nothing answers, run `sp doctor <url>`.** `server: … answered` means it is up. `cannot be checked from inside the sandbox` (or any `sandbox:` line) means your shell cannot see the server, not that it is down: start nothing, and run every stretchproof command outside the sandbox (ask the user to approve that). A failed `curl` from inside a sandbox proves nothing.
+4. **If a server answers, use it exactly as it is.** Never stop, restart, or start a second dev server while one answers, at any point in this workflow: hot-reloading servers pick up edits on their own, and static servers need nothing. A restart is the user's call; ask them.
+5. Only when `sp doctor` says the server is not reachable and reports no sandbox, start the project's dev script (`dev`, then `start`) as a background process, wait until the URL answers 200, and remember that you started it.
+6. If Chromium is missing, the CLI says so: run `npx playwright install chromium` once.
 
 ## 2. Measure
 
@@ -101,4 +102,4 @@ Tell the user, briefly:
 - Needs a decision: the design-changing items with your recommendation.
 - Before → after counts from the final diff, and where the HTML report is (`.stretchproof/last/report.html`).
 
-Finish with `sp checkpoint clear`. It prints a line for the session, then any `UNPROTECTED` files, then ends the session; copy those lines into your report. If you started the dev server yourself (step 1.4), stop it; never stop one you did not start.
+Finish with `sp checkpoint clear`. It prints a line for the session, then any `UNPROTECTED` files, then ends the session; copy those lines into your report. If you started the dev server yourself (step 1.5), stop it; never stop one you did not start.

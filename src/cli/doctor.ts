@@ -91,7 +91,10 @@ export async function runDoctor({ project, url, version, localOnly = false, fetc
   );
   checks.push({ name: 'stretchproof', status: 'ok', detail: version });
 
-  try {
+  // Inside a sandbox that blocks the browser (Codex on macOS), a launch attempt only adds a confusing error.
+  if (process.env.CODEX_SANDBOX === 'seatbelt') {
+    checks.push({ name: 'chromium', status: 'warn', detail: 'not checked inside the Codex sandbox (the browser cannot start here)', fix: 'Run stretchproof outside the sandbox.' });
+  } else try {
     const browser = await launchChromium();
     checks.push({ name: 'chromium', status: 'ok', detail: `Chromium ${browser.version()}` });
     await browser.close();
@@ -122,8 +125,14 @@ export async function runDoctor({ project, url, version, localOnly = false, fetc
   if (!target) {
     checks.push({ name: 'server', status: 'warn', detail: 'no URL known', fix: 'Pass a URL (stretchproof doctor http://localhost:3000) or set baseUrl in stretchproof.config.json.' });
   } else {
-    checks.push(await checkServer(target, { localOnly, fetchImpl }));
     const blocked = sandboxBlock(process.env, target);
+    const server = await checkServer(target, { localOnly, fetchImpl });
+    // From inside the sandbox an unanswered probe says nothing about the server: never suggest starting one.
+    checks.push(
+      blocked && server.status !== 'ok'
+        ? { name: 'server', status: 'warn', detail: `${target} cannot be checked from inside the sandbox; it may well be running`, fix: 'Do not start another dev server. Run stretchproof outside the sandbox.' }
+        : server,
+    );
     if (blocked) checks.push({ name: 'sandbox', status: 'fail', detail: blocked });
   }
 

@@ -135,3 +135,23 @@ test('inside the Codex macOS sandbox, doctor says the browser cannot run there',
   expect(sandbox?.status).toBe('fail');
   expect(sandbox?.detail).toMatch(/Chromium cannot run inside the Codex sandbox/);
 });
+
+// Live Codex 0.172.0 run (2026-11-29): inside the sandbox the server probe failed, doctor said "Start your
+// dev server", and the model tried `npm run dev` although the server was running. Inside a known sandbox
+// doctor must not claim the server is down, and must not suggest starting one.
+test('inside the Codex sandbox, an unanswered server is not reported as down', async () => {
+  const io = captureIo();
+  writeFileSync(join(io.cwd, 'stretchproof.config.json'), JSON.stringify({ baseUrl: 'http://127.0.0.1:9' }));
+  process.env.CODEX_SANDBOX = 'seatbelt';
+  try {
+    await run(['doctor', '--format', 'json'], io);
+  } finally {
+    delete process.env.CODEX_SANDBOX;
+  }
+  const checks = JSON.parse(io.stdout.join('\n')) as Array<Check & { fix?: string }>;
+  const server = byName(checks, 'server') as Check & { fix?: string };
+  expect(server.status).toBe('warn');
+  expect(server.detail).toMatch(/cannot be checked from inside the sandbox/);
+  expect(JSON.stringify(checks)).not.toMatch(/Start your dev server/);
+  expect(byName(checks, 'chromium')?.detail).toMatch(/not checked inside the Codex sandbox/);
+});
