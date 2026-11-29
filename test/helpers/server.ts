@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -45,4 +46,5 @@ export async function serveDir(root: string): Promise<StaticServer> {
   };
 }
 
-export const FIXTURES = new URL('../fixtures/', import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: on Windows the pathname is /D:/..., which is not a file path.
+export const FIXTURES = fileURLToPath(new URL('../fixtures/', import.meta.url));

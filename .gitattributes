@@ -1,0 +1,11 @@
+# Check out every text file with LF line endings on every platform. Skills, workflows and fixtures are
+# parsed by tools (and agents) that expect "\n"; a CRLF checkout on Windows would change what ships.
+* text=auto eol=lf
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
