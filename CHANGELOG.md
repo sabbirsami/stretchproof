@@ -22,6 +22,7 @@ First public release.
 - Config validation lists every invalid value.
 - `scan`, `routes` and `doctor` refuse a second URL or a stray route (`--routes / /about`) instead of silently ignoring it.
 - `scan --local-only` blocks every non-local request, redirects included.
+- `text-overlap` ignores text an element hides itself (a line clamp, or `max-height` with `overflow: hidden`). Its hidden lines were measured, which gave a false overlap with the next paragraph on Windows, where font metrics differ (found in the first Windows CI run).
 
 ### AI agent integrations
 - Claude Code plugin with `/stretchproof:scan`, `/stretchproof:fix` and an automatic guard (Stop and SessionStart hooks).

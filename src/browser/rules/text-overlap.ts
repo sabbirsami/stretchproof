@@ -17,8 +17,9 @@ export function textOverlap(ctx: Ctx): RawFinding[] {
   for (const el of ctx.elements) {
     if (!hasOwnText(el) || !ctx.isVisible(el)) continue;
     if (ctx.effectiveOpacity(el) < 0.35 || el.closest('[aria-hidden="true"]')) continue;
-    // Text hidden by an overflow-clipping ancestor cannot collide with anything.
-    const clip = ctx.clipBox(el);
+    // Text hidden by overflow clipping (an ancestor's, or the element's own line clamp or max-height)
+    // cannot collide with anything.
+    const clip = ctx.textClipBox(el);
     const rects = ownTextRects(el)
       .map((r) => {
         const inset = r.height * CORE;

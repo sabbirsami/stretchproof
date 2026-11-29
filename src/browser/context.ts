@@ -124,24 +124,34 @@ export class Ctx {
     if (this.clipBoxes.has(el)) return this.clipBoxes.get(el)!;
     const parent = el.parentElement;
     let box: { left: number; right: number; top: number; bottom: number } | null = null;
-    if (!this.isRoot(parent)) {
-      box = this.clipBox(parent!);
-      const s = this.style(parent!);
-      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') {
-        const r = this.rect(parent!);
-        const own = {
-          left: s.overflowX !== 'visible' ? r.left : -Infinity,
-          right: s.overflowX !== 'visible' ? r.right : Infinity,
-          top: s.overflowY !== 'visible' ? r.top : -Infinity,
-          bottom: s.overflowY !== 'visible' ? r.bottom : Infinity,
-        };
-        box = box
-          ? { left: Math.max(box.left, own.left), right: Math.min(box.right, own.right), top: Math.max(box.top, own.top), bottom: Math.min(box.bottom, own.bottom) }
-          : own;
-      }
-    }
+    if (!this.isRoot(parent)) box = this.withOwnClip(parent!, this.clipBox(parent!));
     this.clipBoxes.set(el, box);
     return box;
+  }
+
+  /**
+   * Visible area for the element's own text: its ancestors' clip box, narrowed by the element's own
+   * overflow clip. A line-clamped or max-height paragraph hides its extra lines itself; those lines
+   * are still laid out, so without this they would be measured where nobody can see them.
+   */
+  textClipBox(el: Element): { left: number; right: number; top: number; bottom: number } | null {
+    return this.isRoot(el) ? this.clipBox(el) : this.withOwnClip(el, this.clipBox(el));
+  }
+
+  /** `box` narrowed to the element's border box on each axis where the element clips overflow. */
+  private withOwnClip(el: Element, box: { left: number; right: number; top: number; bottom: number } | null) {
+    const s = this.style(el);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible') return box;
+    const r = this.rect(el);
+    const own = {
+      left: s.overflowX !== 'visible' ? r.left : -Infinity,
+      right: s.overflowX !== 'visible' ? r.right : Infinity,
+      top: s.overflowY !== 'visible' ? r.top : -Infinity,
+      bottom: s.overflowY !== 'visible' ? r.bottom : Infinity,
+    };
+    return box
+      ? { left: Math.max(box.left, own.left), right: Math.min(box.right, own.right), top: Math.max(box.top, own.top), bottom: Math.min(box.bottom, own.bottom) }
+      : own;
   }
 
   /** Product of opacities up the ancestor chain. */

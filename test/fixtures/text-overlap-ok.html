@@ -1,6 +1,11 @@
 <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;font-family:sans-serif} .tight{font-size:56px;line-height:.9;margin:0} .after{margin:0;font-size:18px;line-height:1.2}
 .media{position:relative;width:200px} .media img{display:block;width:200px;height:150px} .badge{position:absolute;top:8px;left:8px;background:#000;color:#fff;font-size:12px}
-.ghost{position:absolute;top:0;left:0;font-size:120px;opacity:.06;margin:0}</style></head>
+.ghost{position:absolute;top:0;left:0;font-size:120px;opacity:.06;margin:0}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;font-size:16px;line-height:1.5}
+.capped{max-height:24px;overflow:hidden;margin:0;font-size:16px;line-height:24px} .next{margin:0;font-size:16px;line-height:1.5}</style></head>
 <body><div style="position:relative"><p class="ghost" aria-hidden="true">01</p><h1 class="tight">Tight leading heading over two lines</h1><p class="after">Paragraph right below the heading.</p></div>
+<!-- Text an element clips itself (line clamp, max-height) is hidden: its hidden lines would sit on the next paragraph. -->
+<p class="clamp" id="clamp">A teaser clamped to two lines by design, so readers see a preview and tap through for the rest of the story about our growers and their seasons.</p><p class="next">Questions? Write to our procurement team.</p>
+<p class="capped" id="capped">A one-line excerpt capped by max-height, with more text that wraps onto lines nobody can see because the box hides them.</p><p class="next">The paragraph right after the capped excerpt.</p>
 <div class="media"><img alt="" src="photo-40x30.png"><span class="badge">New</span></div></body></html>
