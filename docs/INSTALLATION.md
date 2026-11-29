@@ -2,8 +2,6 @@
 
 stretchproof is one command-line tool (the engine) plus thin integrations for AI coding agents. Install the CLI first, then add the integration for the agent you use. Each agent's setup, including what runs automatically, is described in [AI-AGENTS.md](AI-AGENTS.md).
 
-> **Pre-release note.** Version 0.1.0 is not on npm yet, and the GitHub repository has not been published. Until then, the `npx stretchproof` and `sabbirsami/stretchproof` commands below will not resolve. Use [Installing from a local checkout](#installing-from-a-local-checkout) instead.
-
 ## Requirements
 
 - Node.js 20 or newer (22 or newer recommended).

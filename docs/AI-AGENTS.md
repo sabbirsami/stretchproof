@@ -28,7 +28,7 @@ Update and removal commands are in [INSTALLATION.md](INSTALLATION.md#ai-agents).
 
 ### How it was verified
 
-stretchproof is pre-release. Four kinds of evidence exist, from weakest to strongest:
+stretchproof is at version 0.1. Four kinds of evidence exist, from weakest to strongest:
 
 1. **Automated tests (every agent).** The guard script is run as a real process with each platform's documented hook input, and its output is checked against that platform's documented format. This includes a real scan that blocks on a planted bug and passes once it is fixed. `setup` is tested against fresh and existing projects for every agent. The skills pass the official Agent Skills validator, and the plugin manifests pass Claude Code's validator.
 2. **Real installs (no agent session).** The agent's own CLI installed, listed and removed the integration.

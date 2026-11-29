@@ -8,7 +8,7 @@ stretchproof resizes your site from 320 to 1920 px, measures the real DOM at eve
 [![Security](https://github.com/sabbirsami/stretchproof/actions/workflows/security.yml/badge.svg)](https://github.com/sabbirsami/stretchproof/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)](docs/INSTALLATION.md#requirements)
-<!-- After the first npm release: [![npm](https://img.shields.io/npm/v/stretchproof.svg)](https://www.npmjs.com/package/stretchproof) -->
+[![npm](https://img.shields.io/npm/v/stretchproof.svg)](https://www.npmjs.com/package/stretchproof)
 
 ```text
 $ npx stretchproof scan http://127.0.0.1:4877 --routes /landing.html
@@ -27,8 +27,8 @@ ERROR page-overflow  /landing.html  640–767px
 
 An excerpt of a real scan of the benchmark's [landing page](bench/site/landing.html), with the screenshot stretchproof took of that issue. The full output is in [docs/USAGE.md](docs/USAGE.md#reading-the-output).
 
-> [!IMPORTANT]
-> **Pre-release (0.1).** Not yet published to npm or a plugin marketplace; until then, [install from a checkout](docs/INSTALLATION.md#installing-from-a-local-checkout). The CLI is covered by tests, a benchmark and a clean-install package check. The agent integrations have been installed with each agent's own CLI (except Cursor). Claude Code has passed the full live checklist in a logged-in session, and Gemini CLI checks 2 to 9, guard included; Codex CLI and Copilot CLI have passed the scan, fix and guard checks live; OpenCode's scan, fix and checkpoint gate ran live. Cursor has not yet been run in a live session. See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
+> [!NOTE]
+> **Version 0.1.** The CLI is on npm (`npx stretchproof`) and is covered by tests, a benchmark and a clean-install package check on Linux, macOS and Windows. The agent integrations have been installed with each agent's own CLI (except Cursor). Claude Code has passed the full live checklist in a logged-in session, and Gemini CLI checks 2 to 9, guard included; Codex CLI and Copilot CLI have passed the scan, fix and guard checks live; OpenCode's scan, fix and checkpoint gate ran live. **Cursor is implemented but has not been run in a live session.** See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
 
 ## Contents
 
@@ -193,7 +193,7 @@ Every option: [docs/CONFIGURATION.md](docs/CONFIGURATION.md). CI setup with a co
 - **Late-revealing content.** Content still fully transparent after settling (some scroll-reveal libraries ignore reduced motion) is invisible to the rules that need visibility. It still counts for `page-overflow`.
 - **Source hints are ranked guesses.** The fix skill confirms them before editing.
 - **Fonts differ between operating systems,** so generate CI baselines in CI.
-- **Agent integrations are pre-release.** See [AI agents](#ai-agents) for exactly what has been verified.
+- **Agent integrations are new (0.1).** Cursor's has not been run live. See [AI agents](#ai-agents) for exactly what has been verified.
 
 ## Compared to other tools
 
