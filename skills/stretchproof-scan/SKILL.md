@@ -4,7 +4,7 @@ description: Check a website for responsive layout problems at every screen widt
 license: MIT
 metadata:
   author: stretchproof
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 <!-- Generated from plugin/skills/scan in the stretchproof repository (npm run skills). Edit the source, not this copy. -->
 

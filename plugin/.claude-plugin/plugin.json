@@ -1,6 +1,6 @@
 {
   "name": "stretchproof",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Sweep your site across every viewport width, measure the real DOM for layout breaks, and fix them at the source without breaking other widths. Includes a guard that checks edited pages before Claude finishes a turn.",
   "author": {
     "name": "sabbirsami",

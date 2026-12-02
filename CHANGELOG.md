@@ -4,6 +4,8 @@ All notable changes to stretchproof are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
 ### Changed
 - Redesigned HTML report: a side panel with the summary and a "Where it breaks" chart of every issue across the width range, a width ruler on each issue, and Inter Tight embedded so the report keeps its typeface offline.
 - Sharper, clearer annotated screenshots: captured at 2x, cropped around the element, with a labelled box, a labelled screen-edge line and the off-screen area hatched.
@@ -65,5 +67,6 @@ First public release.
 - A tag-triggered release workflow that verifies the release and creates a draft GitHub release; npm publishing is off until a maintainer enables trusted publishing.
 - Every GitHub Action is pinned to a commit SHA, and every workflow defaults to read-only permissions; a test enforces both.
 
-[Unreleased]: https://github.com/sabbirsami/stretchproof/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/sabbirsami/stretchproof/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/sabbirsami/stretchproof/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/sabbirsami/stretchproof/releases/tag/v0.1.0

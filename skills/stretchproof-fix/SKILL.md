@@ -4,7 +4,7 @@ description: Find and fix responsive layout bugs across every screen width — h
 license: MIT
 metadata:
   author: stretchproof
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 <!-- Generated from plugin/skills/fix in the stretchproof repository (npm run skills). Edit the source, not this copy. -->
 
