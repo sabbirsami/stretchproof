@@ -78,7 +78,6 @@ WARN  fixed-coverage  /landing.html  430–1023px
 
 </details>
 
-> [!NOTE]
 > **Version 0.1.** The CLI is on npm (`npx stretchproof`) and is covered by tests, a benchmark and a clean-install package check on Linux, macOS and Windows. The agent integrations have been installed with each agent's own CLI (except Cursor). Claude Code has passed the full live checklist in a logged-in session, and Gemini CLI checks 2 to 9, guard included; Codex CLI and Copilot CLI have passed the scan, fix and guard checks live; OpenCode's scan, fix and checkpoint gate ran live. **Cursor is implemented but has not been run in a live session.** See [what has been verified](docs/AI-AGENTS.md#how-it-was-verified).
 
 ## Contents
@@ -207,42 +206,13 @@ Where a platform supports it, the guard re-checks the pages your agent's edits a
 - It never downloads anything, and blocks at most twice per session.
 - Turn it off with `STRETCHPROOF_GUARD=off`, or with `setup <agent> --no-guard`.
 
-```mermaid
-sequenceDiagram
-    participant You
-    participant Agent as AI agent
-    participant Guard as stretchproof guard
-    participant Site as Local dev server
-    Note over Guard,Site: Session start: a quick baseline of up to four routes
-    You->>Agent: "Make the pricing cards wider"
-    Agent->>Agent: Edits UI files
-    Agent->>Guard: About to end the turn
-    Guard->>Site: Re-checks the affected routes at key widths
-    alt The edits introduced a break
-        Guard-->>Agent: Blocks, with only the new issues
-        Agent->>Agent: Fixes them, then tries to finish again
-    else Nothing new
-        Guard-->>Agent: Lets the turn end
-    end
-```
+<img src="docs/assets/readme/diagram-guard.png" width="100%" alt="Sequence diagram of the guard. At session start the stretchproof guard takes a quick baseline of up to four routes. You ask the AI agent to make the pricing cards wider; the agent edits UI files and is about to end the turn; the guard re-checks the affected routes at key widths on the local dev server. If the edits introduced a break, the guard blocks with only the new issues and the agent fixes them, then tries to finish again. If nothing is new, the guard lets the turn end." />
 
 ## How fixes stay safe
 
 The fix skill is the same text for every agent, so these rules cannot drift between them:
 
-```mermaid
-flowchart TD
-    A["Scan every route,<br/>checkpoint start"] --> D["checkpoint save<br/>for one root cause"]
-    D --> E["Minimal edit"]
-    E --> F{"scan --only id"}
-    F -- "STILL FAILING<br/>(up to 3 tries)" --> E
-    F -- "FIXED" --> G{"Re-scan every route<br/>and diff"}
-    F -- "still failing<br/>after 3 tries" --> R["Restore the checkpoint"]
-    G -- "NEW issue or<br/>BROKEN route" --> R
-    G -- "nothing new" --> N["Keep the fix"]
-    N -. "next root cause" .-> D
-    R -. "next root cause" .-> D
-```
+<img src="docs/assets/readme/diagram-fix-loop.png" width="100%" alt="Flowchart of the fix loop. Scan every route and run checkpoint start, then checkpoint save for one root cause, then make a minimal edit and run scan --only with the issue id. If it is still failing, edit again, up to 3 tries; still failing after 3 tries restores the checkpoint. If FIXED, re-scan every route and diff: a NEW issue or BROKEN route restores the checkpoint, nothing new keeps the fix. Either way, move on to the next root cause." />
 
 - **One root cause at a time,** each with a checkpoint of the files it touches.
 - **A skipped checkpoint is never silent.** During a fix, `scan --only` exits 3 and names every file changed without a checkpoint first. On OpenCode, a plugin refuses that edit before it happens, and refuses dev-server restarts.
@@ -261,13 +231,7 @@ What stretchproof reads, writes, runs and sends over the network: [docs/SECURITY
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A["Plan widths from<br/>your CSS breakpoints"] --> B["Resize<br/>and settle"]
-    B --> C["Measure the<br/>real DOM"]
-    C --> D["Merge by root cause,<br/>find the source"]
-    D --> E["Report"]
-```
+<img src="docs/assets/readme/diagram-pipeline.png" width="100%" alt="Five steps from left to right across a 320 to 1920 pixel ruler: 1, plan widths from your CSS breakpoints (768px adds 767 and 768); 2, resize and settle (fonts, lazy content); 3, measure the real DOM (boxes, text, styles); 4, merge by root cause (one issue plus its file); 5, report (terminal, JSON, HTML)." />
 
 1. **Breakpoints from your CSS.** The detector reads every `@media` width condition in the page's stylesheets, including Tailwind v4's range syntax (`@media (width >= 48rem)`), and tests both sides of each boundary. `max-width: 768px` adds 768 and 769 px; `min-width: 768px` adds 767 and 768 px.
 2. **Real mobile emulation.** Below 1024 px the page runs in a touch context with mobile viewport behaviour. A missing viewport tag is reported, then neutralised, so the other rules measure at the real phone width instead of a shrunken 980 px layout.
