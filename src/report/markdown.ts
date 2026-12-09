@@ -1,5 +1,5 @@
 import type { ScanResult, Severity } from '../types.ts';
-import { groupIssues, rangeText, sourceText, widthSpan } from './group.ts';
+import { coverage, groupIssues, partialText, rangeText, sourceText, widthSpan } from './group.ts';
 
 const TITLE: Record<Severity, string> = { error: 'Errors', warn: 'Warnings', info: 'Notes' };
 
@@ -22,7 +22,7 @@ export function renderMarkdown(r: ScanResult, opts: { min?: Severity; screenshot
     for (const f of failed) out.push(`- \`${f.route}\`: ${f.error}`);
   }
   if (!groups.length) {
-    out.push('', '**No layout problems found.**');
+    out.push('', coverage(r).failed ? `**${partialText(r)}.**` : '**No layout problems found.**');
     return out.join('\n') + '\n';
   }
   for (const severity of ['error', 'warn', 'info'] as Severity[]) {

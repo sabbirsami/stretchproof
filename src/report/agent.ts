@@ -1,5 +1,5 @@
 import type { ScanResult, Severity } from '../types.ts';
-import { groupIssues, rangeText, sourceText } from './group.ts';
+import { coverage, groupIssues, partialText, rangeText, sourceText } from './group.ts';
 
 const q = (s: string, max = 90) => JSON.stringify(s.length > max ? `${s.slice(0, max)}…` : s);
 
@@ -39,6 +39,9 @@ export function renderAgent(r: ScanResult, opts: { min?: Severity; limit?: numbe
     out.push(parts.join(' '));
   }
   if (groups.length > limit) out.push(`… ${groups.length - limit} more groups (use --format json for all)`);
-  if (!groups.length) out.push('OK no issues at or above ' + min);
+  if (!groups.length) {
+    const { scanned, failed, total } = coverage(r);
+    out.push(failed ? `PARTIAL no issues at or above ${min} on ${scanned} of ${total} routes; ${failed} not scanned (! lines above): re-scan them` : 'OK no issues at or above ' + min);
+  }
   return out.join('\n');
 }

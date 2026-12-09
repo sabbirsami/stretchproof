@@ -80,8 +80,14 @@ describe('server check: redirects and --local-only', () => {
   let redirector: Server;
   let base = '';
   beforeAll(async () => {
-    // /a → /b (local, followed); /out → a remote host (never followed); /loop → itself.
+    // /a → /b (local, followed); /out → a remote host (never followed); /loop → itself;
+    // /handshake sets a cookie and redirects to itself, then answers 200 once the cookie comes back.
     redirector = createServer((req, res) => {
+      if (req.url === '/handshake') {
+        if (/(^|; )hello=1(;|$)/.test(req.headers.cookie ?? '')) res.writeHead(200).end('ok');
+        else res.writeHead(302, { location: '/handshake', 'set-cookie': ['hello=1; Path=/; HttpOnly', 'other=x'] }).end();
+        return;
+      }
       const to: Record<string, string> = { '/a': '/b', '/out': 'http://example.com/', '/loop': '/loop' };
       const location = to[req.url ?? ''];
       if (location) res.writeHead(302, { location }).end();
@@ -130,6 +136,11 @@ describe('server check: redirects and --local-only', () => {
   test('a non-local URL that answers says the guard skips it', async () => {
     const fake = (async () => new Response('ok')) as unknown as typeof fetch;
     expect((await checkServer('https://staging.example.com/', { fetchImpl: fake })).detail).toMatch(/answered 200 \(not local: the guard and --local-only scans skip it\)$/);
+  });
+
+  test('sends cookies back on the next hop, so a cookie handshake is not a loop', async () => {
+    const c = await checkServer(`${base}/handshake`);
+    expect(c).toMatchObject({ status: 'ok', detail: `${base}/handshake answered 200 after 1 redirect (${base}/handshake → ${base}/handshake)` });
   });
 
   test('stops after a redirect loop', async () => {

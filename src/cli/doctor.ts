@@ -45,15 +45,29 @@ export async function checkServer(
   const note = local ? '' : ' (not local: the guard and --local-only scans skip it)';
   const start = url;
   const hops: string[] = [];
+  // Cookies set along the way, per host, sent back on later hops as a browser would. Some servers set a
+  // cookie and redirect to the same address (WordPress Playground's auto-login, consent and session
+  // handshakes); without the cookie that looks like a loop, though the browser that scans gets through.
+  const jar = new Map<string, Map<string, string>>();
   // The address being requested: the caller's label until a redirect moves it.
   const here = () => (hops.length ? url.href : label);
   for (let i = 0; ; i++) {
     let res: Response;
     try {
-      res = await fetchImpl(url, { signal: AbortSignal.timeout(3000), redirect: 'manual' });
+      const cookies = jar.get(url.host);
+      const headers = cookies?.size ? { cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') } : undefined;
+      res = await fetchImpl(url, { signal: AbortSignal.timeout(3000), redirect: 'manual', headers });
     } catch {
       const where = hops.length ? `${label} redirects to ${url.href}, which` : label;
       return { name: 'server', status: 'warn', detail: `${where} is not reachable`, fix: 'Start your dev server, then scan.' };
+    }
+    for (const line of res.headers.getSetCookie?.() ?? []) {
+      const pair = line.split(';', 1)[0];
+      const eq = pair.indexOf('=');
+      if (eq <= 0) continue;
+      const cookies = jar.get(url.host) ?? new Map<string, string>();
+      cookies.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+      jar.set(url.host, cookies);
     }
     const location = res.headers.get('location');
     if (res.status < 300 || res.status >= 400 || !location) {

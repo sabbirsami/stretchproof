@@ -11,7 +11,7 @@ Run the CLI with `node scripts/sp.mjs <command>` (below: `sp`). The path is rela
 2. Run `sp scan <url> --format agent --out stretchproof-report`. Leave out `<url>` when it came from `stretchproof.config.json` or `.stretchproof/state.json`: the CLI reads it from there. Add `--routes /,/about` (one comma-separated value) or `--preset` when the user asked for them.
 3. Read two or three screenshots in `stretchproof-report/screenshots/` for the most severe issues so your summary describes what a visitor actually sees.
 4. Summarise for the user:
-   - Counts by severity, routes and widths covered.
+   - Counts by severity, routes and widths covered. Name any route that failed (`! route … failed`, `PARTIAL`): it was not checked.
    - The top issues in plain language: what breaks, on which pages, at which widths (use the breakpoint names), and the likely file.
    - Which ones look like design decisions rather than bugs.
    - That `stretchproof-report/report.html` is a self-contained report they can send to a client or reviewer, and `report.md` fits a pull request.

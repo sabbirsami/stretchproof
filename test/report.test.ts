@@ -106,6 +106,23 @@ describe('empty results', () => {
   });
 });
 
+describe('partial results', () => {
+  test('a clean scan with a failed route never reads as a pass', () => {
+    const r = result([]);
+    r.routes.push({ route: '/terms', url: 'http://localhost:3000/terms', widths: [], flips: [], durationMs: 1, error: 'browserContext.newPage: Target crashed' });
+    const terminal = renderTerminal(r, { color: false });
+    expect(terminal).toContain('route /terms failed: browserContext.newPage: Target crashed');
+    expect(terminal).toContain('No layout problems found on 1 of 2 routes; 1 could not be scanned');
+    expect(terminal).not.toContain('✓');
+    expect(renderAgent(r)).toContain('PARTIAL no issues at or above warn on 1 of 2 routes; 1 not scanned');
+    expect(renderAgent(r)).not.toContain('OK no issues');
+    expect(renderMarkdown(r)).toContain('**No layout problems found on 1 of 2 routes; 1 could not be scanned.**');
+    const html = renderHtml(r);
+    expect(html).toContain('No layout problems found on 1 of 2 routes; 1 could not be scanned');
+    expect(html).not.toContain('<p class="ok">');
+  });
+});
+
 describe('grouping', () => {
   test('repeated components with the same rule and selector become one group with a count', () => {
     const repeated = [0, 1, 2].map((n) => issue({ rule: 'image-distortion', severity: 'warn', selector: 'article.card > img.thumb', groupKey: `img${n}`, fingerprint: `i${n}` }));

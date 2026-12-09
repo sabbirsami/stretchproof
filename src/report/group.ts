@@ -10,6 +10,21 @@ export interface IssueGroup {
 }
 
 /**
+ * How many routes were scanned and how many could not be (a crash, a timeout, a failed load). A clean
+ * result with failed routes is partial: no report may call it a pass.
+ */
+export function coverage(r: ScanResult): { scanned: number; failed: number; total: number } {
+  const failed = r.routes.filter((x) => x.error).length;
+  return { scanned: r.routes.length - failed, failed, total: r.routes.length };
+}
+
+/** "No layout problems found on 30 of 32 routes; 2 could not be scanned." (only when some failed) */
+export function partialText(r: ScanResult): string {
+  const { scanned, failed, total } = coverage(r);
+  return `No layout problems found on ${scanned} of ${total} routes; ${failed} could not be scanned`;
+}
+
+/**
  * Collapse issues that one fix resolves: the same element on several routes (shared layout) and
  * repeated elements with the same rule and selector (a component rendered several times).
  */

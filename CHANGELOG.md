@@ -4,6 +4,10 @@ All notable changes to stretchproof are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+- A scan whose routes partly failed (a crashed browser tab, a timeout) no longer reports a pass. With no issues, every format now says how many routes were scanned and how many were not (`No layout problems found on 30 of 32 routes; 2 could not be scanned`), the agent format prints `PARTIAL` instead of `OK`, and the HTML report drops its green "no problems" line. The exit code is unchanged: 2 only when every route fails.
+- `doctor` keeps cookies across the redirects it follows, as a browser does. A server that sets a cookie and redirects to the same address (WordPress Playground's auto-login, consent or session handshakes) answered "redirected more than 5 times" although scans worked.
+
 ## [0.1.1] - 2026-12-02
 
 ### Changed

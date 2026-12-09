@@ -31,6 +31,8 @@ sp checkpoint start
 
 Each line is one issue group: severity, rule, `id=`, routes, failing width range (with Tailwind breakpoint names when the project uses Tailwind), selector, evidence, likely source file, a cause hint, and the message.
 
+`! route … failed` lines and a `PARTIAL` line mean those routes were never measured (a crashed tab, a timeout). Never call them clean: find out why (a stopped server, a missing Chromium), then re-scan them.
+
 - `(+N)` after a route: the same element fails on N more routes (shared layout). Fix it once.
 - `xN` after the id: N elements with the same selector fail (a repeated component). Fix the component once.
 - `[accepted]` / `[baseline]`: already decided; skip unless the user asks.

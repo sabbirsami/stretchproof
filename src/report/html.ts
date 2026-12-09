@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ScanResult, Severity } from '../types.ts';
 import { INTER_TIGHT } from '../shared/fonts.ts';
-import { groupIssues, type IssueGroup, rangeText, sourceText } from './group.ts';
+import { coverage, groupIssues, type IssueGroup, partialText, rangeText, sourceText } from './group.ts';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
@@ -98,8 +98,11 @@ ${shot(i.route, i.worstWidth, i.screenshot)}
   const failed = r.routes.filter((x) => x.error).map((x) => `<li><code>${esc(x.route)}</code><span>${esc(x.error!)}</span></li>`).join('');
   const total = r.summary.error + r.summary.warn + r.summary.info;
   const widths = `${r.summary.widths} widths`;
-  const headline = total ? `${esc(tally(r))} <em>across ${widths}.</em>` : `No layout problems found <em>across ${widths}.</em>`;
-  const hidden = total && !groups.length ? '<p class="empty">No errors or warnings. Pass <code>--min info</code> to list the notes.</p>' : '';
+  const partial = coverage(r).failed > 0;
+  const headline = total ? `${esc(tally(r))} <em>across ${widths}.</em>` : partial ? `${esc(partialText(r))} <em>across ${widths}.</em>` : `No layout problems found <em>across ${widths}.</em>`;
+  const scanned = partial ? ' on the routes that were scanned' : '';
+  const hidden = total && !groups.length ? `<p class="empty">No errors or warnings${scanned}. Pass <code>--min info</code> to list the notes.</p>` : '';
+  const clean = partial ? `<p class="empty">${esc(partialText(r))}. Re-scan the routes listed above.</p>` : '<p class="ok">No layout problems found.</p>';
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -218,7 +221,7 @@ ${overview(groups, r.range)}
 </div></aside>
 <main>
 ${failed ? `<section class="notice"><span class="sev">Not scanned</span><h3>Routes that could not be scanned</h3><ul>${failed}</ul></section>` : ''}
-${cards || hidden || '<p class="ok">No layout problems found.</p>'}
+${cards || hidden || clean}
 </main>
 </div></body></html>
 `;

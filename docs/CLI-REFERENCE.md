@@ -79,7 +79,7 @@ Numeric flags must be non-negative numbers; the config file applies stricter che
 
 **Standard error.** With `--format terminal`, progress goes to standard error: `scanning N routes…`, one `✓`/`✖` line per route, a note when the last run's routes are reused, a warning for unknown config keys, and, when a baseline or accepted list exists, how many issues are outside it. Other formats print nothing on standard error except errors, so standard output can be piped.
 
-A route that fails to load (`✖`) is listed with its error and has no issues. If every route fails, the scan exits 2; otherwise failed routes do not change the exit code. Use [`diff`](#diff) to catch a route that stopped loading.
+A route that fails to load (`✖`) is listed with its error and has no issues. If every route fails, the scan exits 2; otherwise failed routes do not change the exit code. A result with failed routes is never reported as a pass: with no issues, the reports say `No layout problems found on N of M routes; K could not be scanned` (agent format: a `PARTIAL` line instead of `OK`), so re-scan those routes. Use [`diff`](#diff) to catch a route that stopped loading.
 
 ### Re-checking one issue
 
@@ -119,6 +119,7 @@ The URL for the `server` check comes from the argument, config `baseUrl` or the 
 
 - From a local address, it follows only redirects to other local addresses. A redirect to anywhere else is reported (`redirects to <url>, which is not local; not followed`) and not requested: `scan --local-only` and the guard would block it.
 - From any other address, it follows only redirects within the same origin, so a remote URL can never send doctor into your local network.
+- Cookies the server sets along the way are sent back on later hops to the same host, as a browser does, so a cookie handshake (a redirect to the same address that sets a cookie) is not mistaken for a loop.
 - A followed chain is shown: `http://localhost:3000/ answered 200 after 1 redirect (http://localhost:3000/ → http://localhost:3000/en)`.
 - A non-local URL that answers is marked `(not local: the guard and --local-only scans skip it)`.
 - With `--local-only`, a non-local URL fails the check without any request being made, and a redirect to a non-local address is a failure instead of a warning.

@@ -1,5 +1,5 @@
 import type { ScanResult, Severity } from '../types.ts';
-import { groupIssues, rangeText, sourceText, widthSpan } from './group.ts';
+import { coverage, groupIssues, partialText, rangeText, sourceText, widthSpan } from './group.ts';
 
 const useColor = () => Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
 
@@ -15,7 +15,10 @@ export function renderTerminal(r: ScanResult, opts: { min?: Severity; color?: bo
   const groups = groupIssues(r.issues, opts.min ?? 'warn');
   lines.push('');
   if (!groups.length) {
-    lines.push(c('32;1', `✓ No layout problems found${r.summary.info ? ` (${r.summary.info} info notes)` : ''}.`));
+    const notes = r.summary.info ? ` (${r.summary.info} info notes)` : '';
+    // A clean result with failed routes is not a pass: those routes were never measured.
+    if (coverage(r).failed) lines.push(c('33;1', `! ${partialText(r)}${notes}. Re-scan the failed routes.`));
+    else lines.push(c('32;1', `✓ No layout problems found${notes}.`));
     return lines.join('\n');
   }
   for (const g of groups) {
